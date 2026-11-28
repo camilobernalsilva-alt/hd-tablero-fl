@@ -1598,9 +1598,12 @@ async function datosPending(){
  const zon=new Map(SEED.zonas.map(x=>[String(x[0]).trim(),x[1]])),est=new Map(SEED.estados.map(x=>[String(x[0]).trim(),x[1]]));
  const d72=new Map(SEED.dealers.map(x=>[String(x[0]).trim(),x[1]]));
  const iP=ix('Pedido'),iI=ix('item'),iE=ix('Estado'),iZ=ix('Zona'),iC=4;
+ /* Ejecutivo: el de BD-Master por código + nombre del distribuidor (igual que Faltantes). Sin BD-Master, o si el distribuidor no aparece o no tiene ejecutivo, se conserva el Agente de Pending */
+ const msP=await get('master'),ejfP=msP?ejecutivoFal(msP,d):null;
+ const ejP=(ped,a)=>{const e=ejfP?ejfP(nrm(ped),''):'';return e&&e!==SIN_RESP?e:a};
  const L=d.rows.map(r=>{
   const ped=String(r[iP]).trim(),key=ped+'-'+r[iI];
-  return{r,key,ped,ag:r[ix('Agente')],cli:r[ix('Razosocial')],ea:est.get(String(r[iE]).trim())||'Sin estado',sub:r[ix('SubEstado')],
+  return{r,key,ped,ag:ejP(ped,r[ix('Agente')]),cli:r[ix('Razosocial')],ea:est.get(String(r[iE]).trim())||'Sin estado',sub:r[ix('SubEstado')],
    it:r[iI],pr:r[ix('Dproducto')],di:num(r[ix('Dias Pedido')]),ve:num(r[ix('Venta')]),m2:num(r[ix('M2')]),qt:num(r[ix('Qtd.')]),mar:r[ix('Marca')],can:r[ix('Canal')],dm:r[ix('DMarcaFinanciera')],fam:r[ix('DFamiliaFinanciera')],cf:r[ix('DCanalFinanciera')],es:r[iE],op:r[ix('ProdId')],cod:r[iC],oc:r[ix('Ord. Compra')],
    ge:zon.get(String(r[iZ]).trim())||'Otros',cw:r[22],cx:r[23],
    mat:mFal.has(ped)?(mFalE.has(ped)?(mFal.get(ped)==='ETTES'?'ETTES':'ETTES · '+(mFal.get(ped)===SIN_FECHA?SIN_FECHA:fd(mFal.get(ped)))):fd(mFal.get(ped))):'No Reportado',fi:mInt.has(ped)?fd(mInt.get(ped)):'PV-RT',
