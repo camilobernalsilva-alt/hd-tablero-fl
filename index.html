@@ -1231,20 +1231,10 @@ function lineasRep(A){
   a.con+=x.con;if(f.d&&(!a.f.d||f.d>a.f.d))a.f=f}
  return[...m.values()];
 }
-function cierreRep(Ls,hoy){
- const dc=Ls.filter(l=>l.dc);
- if(!dc.length)return cierreBase(Ls,hoy);
- const ot=Ls.filter(l=>!l.dc),td=(dc.length===1?'Este artículo fue descontinuado.':'Estos artículos fueron descontinuados.')+' Lo invitamos a comunicarse con su asesor para definir un reemplazo y continuar con su pedido.';
- return(ot.length?cierreBase(ot,hoy)+' ':'')+td;
-}
-function cierreBase(Ls,hoy){
- const fe=Ls.filter(l=>l.f.d);
- if(!fe.length)return'Su pedido se encuentra siendo gestionado por las áreas internas. Apenas tengamos una fecha concreta de solución, la estaremos informando por este medio.';
- const nac=fe.filter(l=>!l.f.e);
- if(!nac.length)return'Para este material ya se generó la orden de compra.';
- const lim=new Date(hoy+'T12:00:00');lim.setDate(lim.getDate()+4);const kl=lim.toLocaleDateString('en-CA');
- return nac.some(l=>l.f.d>kl)?'Lo invitamos a comunicarse con un asesor para gestionar estas novedades.':'Las áreas internas ya están gestionando el material para pasar su pedido a producción.';
-}
+/* Texto fijo antes del cierre del correo (decisión del 29/11/2026): reemplaza los cierres por pedido */
+const CIERRE_FIJO='Lo invitamos a comunicarse con uno de nuestros ejecutivos de servicio para definir un reemplazo y continuar con su pedido.';
+/* El valor interno 'por confirmar' se conserva (firma del historial); en el correo se muestra 'Confirmar con CX' */
+const txtFechaRep=t=>t==='por confirmar'?'Confirmar con CX':t;
 /* HTML con estilos en línea (Outlook): Arial 10 pt, membrete 8 pt, canales 9 pt, pedidos en naranja subrayados */
 function correoRep(G,hoy,antes){
  const B=MARCAS[G.mar],F='font-family:Arial,Helvetica,sans-serif;',P='margin:0 0 10px;'+F+'font-size:10pt;color:#2B343A;';
@@ -1252,15 +1242,16 @@ function correoRep(G,hoy,antes){
   +'<table width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;border-bottom:1px solid #E3E6E8;margin:0 0 14px"><tr>'
   +'<td valign="top" style="'+F+'font-size:8pt;line-height:1.4;color:#5B6770;padding:0 0 8px"><b style="color:#2B343A">Hunter Douglas de Colombia</b><br>Autopista Medellín, Kilómetro 6+200<br>Costado Sur, 400 mts. entrando por Festo<br>Tenjo, Cundinamarca</td>'
   +'<td valign="top" align="right" style="padding:0 0 8px"><img src="'+LOGO_URL+B.logo+'" width="'+B.w+'" alt="'+B.n+'" style="display:block;border:0;width:'+B.w+'px;height:auto"></td></tr></table>'
-  +'<p style="'+P+'">Señores<br><b>'+esc(G.dist)+'</b></p>'
+  +'<p style="'+P+'">Estimado Distribuidor<br><b>'+esc(G.dist)+'</b></p>'
   +'<p style="'+P+'margin-bottom:14px">Reciban un cordial saludo. Agradecemos la confianza que depositan en '+B.n+'. A continuación les compartimos las novedades de material de sus pedidos:</p>';
  for(const p of G.peds){
   h+='<p style="margin:0 0 4px;'+F+'font-size:10pt;color:#F08200;font-weight:bold;text-decoration:underline">Pedido '+esc(p.ped)+'</p><ul style="margin:0 0 6px;padding-left:22px;'+F+'font-size:10pt;color:#2B343A">';
   for(const l of p.lineas){const ant=antes&&antes(p.ped,l.k);
-   h+='<li style="margin:0 0 2px">'+esc(l.comp)+(l.col?' · '+esc(l.col):'')+' · Consumo: '+fNumRep(l.con)+' · '+(l.dc?'Artículo descontinuado':(l.f.e?'Fecha estimada de llegada: ':'Fecha de solución: ')+esc(l.f.t)+(ant&&ant!==l.f.t?' (antes '+esc(ant)+')':''))+'</li>'}
-  h+='</ul><p style="'+P+'margin-bottom:14px">'+cierreRep(p.lineas,hoy)+'</p>';
+   h+='<li style="margin:0 0 2px">'+esc(l.comp)+(l.col?' · '+esc(l.col):'')+' · Consumo: '+fNumRep(l.con)+' · '+(l.dc?'Artículo descontinuado':(l.f.e?'Fecha estimada de llegada: ':'Fecha de solución: ')+esc(txtFechaRep(l.f.t))+(ant&&ant!==l.f.t?' (antes '+esc(txtFechaRep(ant))+')':''))+'</li>'}
+  h+='</ul>';
  }
- h+='<p style="'+P+'">Agradecemos su comprensión. Estamos trabajando para ofrecerle una mejor experiencia.</p>'
+ h+='<p style="'+P+'margin-top:6px">'+CIERRE_FIJO+'</p>'
+  +'<p style="'+P+'">Agradecemos su comprensión. Estamos trabajando para ofrecerle una mejor experiencia.</p>'
   +'<p style="'+P+'">Cordialmente,</p><p style="'+P+'margin-bottom:12px"><b>Equipo de CX</b></p>'
   +'<p style="margin:0 0 3px;'+F+'font-size:10pt;color:#2B343A"><b>'+B.can+'</b></p>'
   +'<p style="margin:0;'+F+'font-size:9pt;line-height:1.6;color:#2B343A">📧 Correo electrónico: <a href="mailto:'+B.mail+'" style="color:#B94700">'+B.mail+'</a><br>'
