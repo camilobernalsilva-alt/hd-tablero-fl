@@ -579,10 +579,11 @@ article.drop{outline:3px dashed var(--or);outline-offset:-3px}
 #pf-ej{display:block;margin-top:2px}
 
 /* Panel Mi resumen (Etapa 4): pestaña en el borde derecho y panel que se superpone sin bloquear el tablero */
-#mr-tab{position:fixed;right:0;top:42%;z-index:45;display:flex;flex-direction:column;align-items:center;gap:6px;width:46px;padding:12px 0;background:var(--or);color:var(--ink);border:0;border-radius:0;box-shadow:-2px 2px 10px rgba(0,0,0,.18);cursor:pointer;font:inherit}
-#mr-tab b{font-size:20px;line-height:1}#mr-tab .pc{font-size:12px;font-weight:700}
-#mr-tab small{writing-mode:vertical-rl;transform:rotate(180deg);font-size:12.5px;font-weight:700;letter-spacing:.3px}
+#mr-tab{position:fixed;right:0;top:42%;z-index:45;display:flex;flex-direction:column;align-items:center;gap:6px;width:30px;padding:8px 0;background:var(--or);color:var(--ink);border:0;border-radius:0;box-shadow:-2px 2px 10px rgba(0,0,0,.18);cursor:pointer;font:inherit}
+#mr-tab b{font-size:16px;line-height:1}#mr-tab .pc{font-size:10px;font-weight:700}
+#mr-tab small{writing-mode:vertical-rl;transform:rotate(180deg);font-size:11px;font-weight:700;letter-spacing:.2px}
 #mr-tab.al{background:var(--hd);color:#fff}
+@media(min-width:701px){main{padding-right:44px}}
 #mr-tab.on{right:min(400px,100vw)}
 #mr-tab.pul{animation:mrpul 1s ease-in-out 3}
 @keyframes mrpul{0%,100%{box-shadow:-2px 2px 10px rgba(0,0,0,.18)}50%{box-shadow:0 0 0 8px rgba(240,130,0,.35)}}
