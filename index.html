@@ -453,6 +453,20 @@ table.pv.gar tr.segb td{animation:segtit 1.2s ease-in-out infinite}
 body.locked .app{display:none}
 nav button[hidden]{display:none}
 nav button[data-v=equipo]::before{-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='8' r='4'/%3E%3Cpath d='M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='8' r='4'/%3E%3Cpath d='M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7'/%3E%3C/svg%3E")}
+nav button[data-v=cum]::before{-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20V10M10 20V4M16 20v-8M22 20H2'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20V10M10 20V4M16 20v-8M22 20H2'/%3E%3C/svg%3E")}
+.cuh{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;justify-content:space-between;margin:0 0 14px}.cuh .tt{margin:0}
+.cuc{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}.cuc .fld{margin:0;min-width:210px}
+#cum h3{margin:18px 0 8px;font-size:17px}
+#cum .chips .o b{font-size:17px;line-height:1.25;overflow-wrap:anywhere}
+#cum .tw{max-height:none;margin:0 0 6px}
+table.cum{border-collapse:collapse;width:100%;font-size:13px}
+table.cum th{text-align:left;background:#5B6770;color:#fff;font-size:12px;padding:8px 10px;white-space:nowrap}
+table.cum td{padding:7px 10px;border-bottom:1px solid #DEE1E2;white-space:nowrap}
+table.cum th.n,table.cum td.n{text-align:right}
+table.cum td:first-child,table.cum th:first-child{position:sticky;left:0;background:#fff;z-index:1}table.cum th:first-child{background:#5B6770}
+table.cum td.z{color:#9AA3A9}
+table.cum tr.tot td{background:#FCE6CC;font-weight:700}
+i.cub{display:inline-block;height:6px;background:#F08200;margin-left:6px;vertical-align:middle}
 .rwho{display:flex;flex-direction:column;gap:4px;margin-top:auto;padding:0 12px;color:var(--sf2);font-size:12px}
 .rwho #rail-user{font-weight:700;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rwho:empty{display:none}
@@ -656,6 +670,7 @@ article.drop{outline:3px dashed var(--or);outline-offset:-3px}
 <section id="des" hidden></section>
 <section id="inv" hidden></section>
 <section id="tab" hidden></section>
+<section id="cum" hidden></section>
 <section id="equipo" hidden></section>
 </main></div>
 <script>/* ExcelJS 4.4.0 (MIT) · solo para escribir los Excel con formato */
@@ -974,7 +989,7 @@ function resolvedor(rec,ref){
    franja naranja #F08200, cabeceras en gris #5B6770 con texto blanco en mayúsculas, filas alternas en tinte de gris,
    total en tinte de naranja, Arial. Sin logo, sin sombras ni degradados. */
 const XC={or:'FFF08200',gr:'FF5B6770',ink:'FF1F2528',w:'FFFFFFFF',t10:'FFEFF0F1',t20:'FFDEE1E2',o20:'FFFCE6CC',cr:'FF971B2F',bo:'FFB94700'};
-const XT={Resumen_equipo:'Resumen del equipo',Faltantes:'Análisis de faltantes',Pending:'Pending',Analisis_Pending:'Análisis Pending detallado',Analisis_MIX:'Análisis MIX',MIX_por_distribuidor_y_pedido:'Análisis MIX · por distribuidor y pedido',Garantias:'Garantías · RES.GAR-REP',Inventarios:'Inventarios',Despachos:'Despachos'};
+const XT={Resumen_equipo:'Resumen del equipo',Cumplimiento:'Cumplimiento del equipo',Faltantes:'Análisis de faltantes',Pending:'Pending',Analisis_Pending:'Análisis Pending detallado',Analisis_MIX:'Análisis MIX',MIX_por_distribuidor_y_pedido:'Análisis MIX · por distribuidor y pedido',Garantias:'Garantías · RES.GAR-REP',Inventarios:'Inventarios',Despachos:'Despachos'};
 const xFill=c=>({type:'pattern',pattern:'solid',fgColor:{argb:c}}),xLine=(c,st)=>({style:st||'thin',color:{argb:c}});
 const X_ID=/^(pedido|ítem( del pedido| en la garantía)?|item|op|cod\b|cod\.|código|nro garantía|guía|factura|ord\. compra|id\b)/i;
 function xKind(h,A,money){
@@ -3105,10 +3120,74 @@ async function rSegAdm(){
  el.querySelectorAll('[data-sq]').forEach(b=>b.onclick=()=>segAccion('segAsignar',{cuenta:b.dataset.sq,ej:''},'Se quitó la asignación de la cuenta '+b.dataset.sq+'.'));
 }
 
+/* ===== Etapa 5 · Cumplimiento completo =====
+   Semanas anteriores (lunes a viernes, desde que empezó el seguimiento), comparación entre ejecutivos y Excel.
+   Cuenta igual que Hoy y Semana: gestiones (no porcentajes), sin Proyectos ni rezago inicial, con lo marcado en nombre del ejecutivo. */
+const CU={sel:''};
+const cuCorto=k=>fd(k).slice(0,5);
+function cuDatos(D){
+ const d0=new Date(SEG_INI+'T12:00:00'),ini=new Date(d0);ini.setDate(d0.getDate()-((d0.getDay()+6)%7));
+ const dias=[],sem=[];
+ for(const d=new Date(ini);;d.setDate(d.getDate()+1)){
+  const k=d.toLocaleDateString('en-CA');if(k>D.hoy)break;const i=(d.getDay()+6)%7;
+  const x={k,et:MR_DS[i],hab:k>=SEG_INI&&esHabil(new Date(k+'T12:00:00'))};
+  dias.push(x);if(i===0||!sem.length)sem.push({ini:k,dias:[]});sem[sem.length-1].dias.push(x)}
+ const seed=[...new Set(D.C.filter(c=>ejReal(c.ej)).map(c=>c.ej))];
+ const S=mrCuenta(dias,D.X,seed);
+ sem.forEach((s,i)=>{s.hab=s.dias.filter(x=>x.hab).length;const fr=new Date(s.ini+'T12:00:00');fr.setDate(fr.getDate()+4);const fk=fr.toLocaleDateString('en-CA');s.fin=fk<D.hoy?fk:D.hoy;s.cur=s.dias[s.dias.length-1].k===D.hoy;s.et='Sem. '+(i+1)+' · '+cuCorto(s.ini)+' a '+cuCorto(s.fin)+(s.cur?' (en curso)':'')});
+ const suma=(o,ds)=>ds.reduce((t,x)=>t+(o[x.k]||0),0);
+ return{dias,sem,S,suma};
+}
+const cuProm=(t,h)=>h?Math.round(t/h*10)/10:0;
+const cuNum=n=>String(n).replace('.',',');
+async function rCum(){
+ const el=$('#cum'),tt='<h2 class="tt">Cumplimiento</h2>';
+ if(!AU.admin&&!perm('seguimiento')){el.innerHTML=tt+'<div class="vacio">No tienes permiso para ver el cumplimiento del equipo.</div>';return}
+ if(!syOn()){el.innerHTML=tt+'<div class="vacio">El cumplimiento se calcula con el historial del servidor. Conecta el tablero a Google Sheets para verlo.</div>';return}
+ el.innerHTML=tt+'<p class="est">Cargando el historial…</p>';
+ await cargarHG(true);
+ if(TAB!=='cum')return;
+ if(!HG.ok||!HG.todos){el.innerHTML=tt+'<div class="vacio">'+(HG.err?esc(HG.err):'No se pudo leer el historial del equipo.')+'</div>';return}
+ const D=await mrCalcular();if(TAB!=='cum')return;
+ const Q=cuDatos(D),{sem,S,suma}=Q;
+ if(CU.sel!=='todo'&&!(+CU.sel>=0&&+CU.sel<sem.length&&CU.sel!==''))CU.sel=String(sem.length-1);
+ const todo=CU.sel==='todo',w=todo?null:sem[+CU.sel];
+ const ds=todo?Q.dias:w.dias,hab=ds.filter(x=>x.hab).length,dc=ds.filter(x=>(x.et!=='Sáb'&&x.et!=='Dom')||S.T.n[x.k]>0);   /* sábado y domingo solo si hubo gestiones */
+ const F=S.F.map(a=>({a,t:suma(a.n,ds)})).sort((x,y)=>y.t-x.t||x.a.ej.localeCompare(y.a.ej,'es'));
+ const tot=F.reduce((t,e)=>t+e.t,0),mx=Math.max(1,...F.map(e=>e.t));
+ const top=F.length&&F[0].t?F[0]:null;
+ const opt=sem.map((s,i)=>'<option value="'+i+'"'+(String(i)===CU.sel?' selected':'')+'>'+esc(s.et)+'</option>').reverse().join('')+'<option value="todo"'+(todo?' selected':'')+'>Todo el periodo</option>';
+ const celda=(x,v)=>x.hab?'<td class="n'+(v?'':' z')+'">'+(v||0)+'</td>':'<td class="n z" title="No es día hábil">—</td>';
+ const t1=todo?'':'<h3>Por día · '+esc(w.et)+'</h3><div class="tw cuw"><table class="cum"><thead><tr><th>Ejecutivo</th>'+dc.map(x=>'<th class="n" title="'+fd(x.k)+'">'+x.et+' '+x.k.slice(8)+'</th>').join('')+'<th class="n">Total</th><th class="n" title="Gestiones por día hábil">Prom./día</th></tr></thead><tbody>'
+  +F.map(e=>'<tr><td>'+esc(e.a.ej)+'</td>'+dc.map(x=>celda(x,e.a.n[x.k])).join('')+'<td class="n"><b>'+e.t+'</b></td><td class="n">'+cuNum(cuProm(e.t,hab))+'</td></tr>').join('')
+  +'<tr class="tot"><td>Total equipo</td>'+dc.map(x=>x.hab?'<td class="n">'+(S.T.n[x.k]||0)+'</td>':'<td class="n z">—</td>').join('')+'<td class="n">'+tot+'</td><td class="n">'+cuNum(cuProm(tot,hab))+'</td></tr></tbody></table></div>';
+ const SF=S.F.map(a=>({a,w:sem.map(s=>suma(a.n,s.dias)),t:suma(a.n,Q.dias)})).sort((x,y)=>y.t-x.t||x.a.ej.localeCompare(y.a.ej,'es'));
+ const hT=Q.dias.filter(x=>x.hab).length,mxS=Math.max(1,...SF.flatMap(e=>e.w));
+ const t2='<h3>Comparación entre ejecutivos · por semana</h3><div class="tw cuw"><table class="cum"><thead><tr><th>Ejecutivo</th>'+sem.map(s=>'<th class="n" title="'+esc(s.et)+'">'+cuCorto(s.ini)+(s.cur?'*':'')+'</th>').join('')+'<th class="n">Total</th><th class="n" title="Gestiones por día hábil de todo el periodo">Prom./día</th></tr></thead><tbody>'
+  +SF.map(e=>'<tr><td>'+esc(e.a.ej)+'</td>'+e.w.map(v=>'<td class="n'+(v?'':' z')+'">'+v+(v?'<i class="cub" style="width:'+Math.max(2,Math.round(v/mxS*36))+'px"></i>':'')+'</td>').join('')+'<td class="n"><b>'+e.t+'</b></td><td class="n">'+cuNum(cuProm(e.t,hT))+'</td></tr>').join('')
+  +'<tr class="tot"><td>Total equipo</td>'+sem.map(s=>'<td class="n">'+suma(S.T.n,s.dias)+'</td>').join('')+'<td class="n">'+S.T.t+'</td><td class="n">'+cuNum(cuProm(S.T.t,hT))+'</td></tr></tbody></table></div>'
+  +'<p class="est">Las semanas van de lunes a viernes; la columna es el lunes de la semana'+(sem.some(s=>s.cur)?' y * marca la semana en curso (incompleta)':'')+'. Prom./día = gestiones ÷ días hábiles transcurridos.</p>';
+ el.innerHTML='<div class="cuh">'+tt+'<div class="cuc"><label class="fld"><span>Periodo</span><select id="cu-s">'+opt+'</select></label><button type="button" class="btn ex" id="cu-x">Descargar Excel</button></div></div>'
+  +'<div class="chips"><span><b>'+tot.toLocaleString('es-CO')+'</b>gestiones'+(todo?' en el periodo':' en la semana')+'</span><span><b>'+hab+'</b>días hábiles</span><span><b>'+cuNum(cuProm(tot,hab))+'</b>promedio por día hábil</span><span class="o"><b>'+(top?esc(top.a.ej):'—')+'</b>más gestiones'+(top?' · '+top.t:'')+'</span></div>'
+  +t1+t2
+  +'<p class="est">Se cuenta cada garantía gestionada y cada pedido reportado una vez por día (lo que se desmarca el mismo día no cuenta), sin Proyectos ni rezago inicial. Incluye lo marcado en nombre del ejecutivo. Son cantidades, no porcentajes: cada ejecutivo tiene distinta carga.</p>';
+ $('#cu-s').onchange=e=>{CU.sel=e.target.value;rCum()};
+ $('#cu-x').onclick=()=>{
+  const sp=(a,s)=>suma(a.n,s.dias),fx=(a,s)=>suma(a.nf,s.dias),gx=(a,s)=>suma(a.ng,s.dias);
+  const fs=sem.map(s=>({s,h:s.hab})),dh=Q.dias.filter(x=>x.hab||S.T.n[x.k]);
+  const r1=SF.map(e=>[e.a.ej,...e.w,e.t,cuProm(e.t,hT)]);r1.push(['Total equipo',...sem.map(s=>suma(S.T.n,s.dias)),S.T.t,cuProm(S.T.t,hT)]);
+  const r2=[];sem.slice().reverse().forEach(s=>SF.forEach(e=>{const f=fx(e.a,s),g=gx(e.a,s);r2.push([s.et,e.a.ej,f,g,f+g,s.hab,cuProm(f+g,s.hab)])}));
+  const r3=SF.map(e=>[e.a.ej,...dh.map(x=>e.a.n[x.k]||0),e.t]);r3.push(['Total equipo',...dh.map(x=>S.T.n[x.k]||0),S.T.t]);
+  exportar('Cumplimiento',[{n:'Por semana',cab:['Ejecutivo',...sem.map(s=>s.et),'Total','Promedio por día hábil'],rows:r1},
+   {n:'Por semana y tipo',cab:['Semana','Ejecutivo','Faltantes reportados','Garantías gestionadas','Total','Días hábiles','Promedio por día hábil'],rows:r2},
+   {n:'Por día',cab:['Ejecutivo',...dh.map(x=>x.et+' '+fd(x.k)),'Total'],rows:r3}]);
+ };
+}
+
 /* Navegación */
-const V={carga:['Carga',rCarga],gar:['Garantías',rGar],faltantes:['Faltantes',rFaltantes],pending:['Pending',rPending],ana:['Análisis Pending',rAna],mix:['Análisis MIX',rMix],des:['Despachos',rDes],inv:['Inventarios',rInv],tab:['Tablas',rTab],equipo:['Perfil',rEquipo]};
+const V={carga:['Carga',rCarga],gar:['Garantías',rGar],faltantes:['Faltantes',rFaltantes],pending:['Pending',rPending],ana:['Análisis Pending',rAna],mix:['Análisis MIX',rMix],des:['Despachos',rDes],inv:['Inventarios',rInv],tab:['Tablas',rTab],cum:['Cumplimiento',rCum],equipo:['Perfil',rEquipo]};
 /* Carga y Tablas solo aparecen para los administradores y para quien tenga ese permiso */
-const visible=k=>k==='carga'?perm('carga'):k==='tab'?perm('tablas'):true;
+const visible=k=>k==='carga'?perm('carga'):k==='tab'?perm('tablas'):k==='cum'?(!!AU.admin||perm('seguimiento')):true;
 /* ===== Panel "Mi resumen" (Etapa 4) =====
    Ejecutivo: faltantes por reportar, garantías por gestionar e informativo de Proyectos, con su avance del día.
    Administrador: avance del equipo, pendientes, vencidas y tabla de ejecutivos; al pulsar uno ve su resumen.
@@ -3267,17 +3346,20 @@ function mrDet(k,all,r,F){
 /* Etapa 5 · Semana: gestiones por ejecutivo y día, de lunes a hoy, contadas del historial (garantía gestionada = 1, pedido reportado = 1; lo que se desmarca el mismo día no cuenta) */
 const mrKey=e=>nrm(e).normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase();
 const MR_DS=['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'];
-function mrSemana(){
- const hoy=MR.D.hoy,d=new Date(hoy+'T12:00:00'),dow=(d.getDay()+6)%7,dias=[];
- for(let i=0;i<=dow;i++){const x=new Date(d);x.setDate(d.getDate()-dow+i);const k=x.toLocaleDateString('en-CA');dias.push({k,et:MR_DS[i],hab:esHabil(new Date(k+'T12:00:00'))})}
+function mrCuenta(dias,X,semilla){
  const ult=new Map(),pon=(rows,ia,ik,ie)=>rows.slice().sort((a,b)=>String(a[0]).localeCompare(String(b[0]))).forEach(f=>{const dia=new Date(f[0]).toLocaleDateString('en-CA');if(!dias.some(x=>x.k===dia))return;ult.set(ia+'|'+dia+'|'+f[ik]+(ie==null?'':'|'+f[ie]),{ej:f[3],acc:f[5],dia,x:ia+'|'+(ia==='g'?kSegG(f[6],f[7]):nrm(f[6]))})});
  pon(HG.rg||[],'g',6,7);pon(HG.rf||[],'f',6);
- const E=new Map(),ent=e=>{const k=mrKey(e);let a=E.get(k);if(!a){a={ej:e,n:{},t:0};E.set(k,a)}return a};
- mrFilas().forEach(f=>ent(f.ej));
- ult.forEach(v=>{if(!ejReal(v.ej)||(v.acc!=='Gestionada'&&v.acc!=='Reportado')||(MR.D.X&&MR.D.X.has(v.x)))return;const a=ent(v.ej);a.n[v.dia]=(a.n[v.dia]||0)+1;a.t++});
+ const E=new Map(),ent=e=>{const k=mrKey(e);let a=E.get(k);if(!a){a={ej:e,n:{},nf:{},ng:{},t:0};E.set(k,a)}return a};
+ (semilla||[]).forEach(ent);
+ ult.forEach(v=>{if(!ejReal(v.ej)||(v.acc!=='Gestionada'&&v.acc!=='Reportado')||(X&&X.has(v.x)))return;const a=ent(v.ej),ty=v.x[0]==='g'?a.ng:a.nf;a.n[v.dia]=(a.n[v.dia]||0)+1;ty[v.dia]=(ty[v.dia]||0)+1;a.t++});
  const F=[...E.values()].sort((a,b)=>a.t-b.t||a.ej.localeCompare(b.ej,'es')),T={n:{},t:0};
  F.forEach(a=>{dias.forEach(x=>{T.n[x.k]=(T.n[x.k]||0)+(a.n[x.k]||0)});T.t+=a.t});
  return{dias,F,T};
+}
+function mrSemana(){
+ const hoy=MR.D.hoy,d=new Date(hoy+'T12:00:00'),dow=(d.getDay()+6)%7,dias=[];
+ for(let i=0;i<=dow;i++){const x=new Date(d);x.setDate(d.getDate()-dow+i);const k=x.toLocaleDateString('en-CA');dias.push({k,et:MR_DS[i],hab:esHabil(new Date(k+'T12:00:00'))})}
+ return mrCuenta(dias,MR.D.X,mrFilas().map(f=>f.ej));
 }
 function mrHtmlSem(){
  const D=MR.D,S=mrSemana(),dn=x=>x.et+' '+x.k.slice(8);
@@ -3288,6 +3370,7 @@ function mrHtmlSem(){
   +S.F.map(a=>'<tr><td>'+esc(a.ej)+'</td>'+S.dias.map(x=>celda(x,a.n[x.k])).join('')+'<td class="n"><b>'+a.t+'</b></td></tr>').join('')
   +'<tr class="tot"><td>Total equipo</td>'+S.dias.map(x=>'<td class="n">'+(S.T.n[x.k]||0)+'</td>').join('')+'<td class="n">'+S.T.t+'</td></tr></tbody></table>'
   +'<p class="mrn">Gestiones por día: faltantes reportados y garantías gestionadas (sin Proyectos ni rezago inicial, igual que Hoy; incluye lo marcado en nombre del ejecutivo). Ordenado de menos a más gestiones.</p>'
+  +(visible('cum')?'<p class="mrn"><a class="mrk" href="#" data-mr="cum">Ver cumplimiento completo (semanas anteriores y comparación) →</a></p>':'')
   +'</div><div class="mrf"><div class="u" style="margin-top:0"><span>Actualizado '+hm(D.t)+'</span><button type="button" class="btn ex" data-mr="xls">Descargar Excel</button></div></div>';
 }
 const mrTabs=()=>'<div class="mrt" role="tablist"><button type="button" role="tab" class="'+(MR.tab==='sem'?'':'on')+'" aria-selected="'+(MR.tab!=='sem')+'" data-mr="t:hoy">Hoy</button><button type="button" role="tab" class="'+(MR.tab==='sem'?'on':'')+'" aria-selected="'+(MR.tab==='sem')+'" data-mr="t:sem">Semana</button></div>';
@@ -3331,6 +3414,7 @@ function mrClic(e){
  else if(k.slice(0,2)==='d:'){MR.det=MR.det===k.slice(2)?'':k.slice(2);mrPanel()}
  else if(k==='sinrep'){FS.f={};FQ.f='';FQ.fChip='sinrep';ver('faltantes');mrCerrar(false)}
  else if(k==='proy'||k==='rez')mrFiltra(k);
+ else if(k==='cum'){ver('cum');mrCerrar(false)}
  else if(k==='eq'){MR.ej='';mrPanel()}
  else if(k==='asig'){ver('equipo');mrCerrar(false);setTimeout(()=>{const s=$('#segadm');if(s)s.scrollIntoView({behavior:'smooth'})},900)}
  else if(k==='xls'){const F=mrFilas(),r=mrStats(MR.D.C.filter(c=>ejReal(c.ej)));
