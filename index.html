@@ -1179,6 +1179,41 @@ function porCod(R){
    3. Si no se resuelve: "Sin responsable". Las asignaciones manuales por cuenta (Perfil > Administración) completan los vacíos. */
 const nnF=v=>String(v==null?'':v).normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().replace(/[^A-Z0-9]/g,'');
 const SIN_RESP='Sin responsable';
+/* ===== Marca de cada pedido de Faltantes (regla aprobada el 29/11/2026) =====
+   1. Pending manda, por pedido (un mismo distribuidor puede tener pedidos de las dos marcas).
+   2. Sin Pending: el código del distribuidor (el que el administrador le puso al pedido o el que se deduce por nombre) y el Segmento de BD-Master:
+      FX = Flexalum (FL), HD = Hunter Douglas (HD). Los códigos de uso interno (00499, 00500) venden las dos marcas: no se deduce, se pide la marca.
+   3. Si no se puede saber queda "Sin marca": no se copia el reporte hasta que el administrador la defina. */
+const SIN_MARCA='Sin marca',COD_INTERNOS=new Set(['00499','00500']);
+const marcaSeg=v=>{const t=nrm(v).toUpperCase();return t==='FX'||/FLEXALUM/.test(t)?'FL':t==='HD'||/HUNTER/.test(t)?'HD':''};
+/* Cuentas de BD-Master: código → {nom, ej, seg} */
+function bdCuentas(ms){
+ const M=new Map();if(!ms)return M;
+ const ic=colDe(ms.cab,['Cuenta de cliente'],/cuenta de cliente/i),ib=colDe(ms.cab,['Empresa'],/^empresa|raz[oó]n|nombre/i),
+  ia=colDe(ms.cab,['Empleado responsable','Empleado Responsable'],/empleado\s*responsable/i),is=colDe(ms.cab,['Segmento'],/^segmento$/i);
+ if(ic<0)return M;
+ for(const r of ms.rows){const k=kCod(nrm(r[ic]));if(!k||M.has(k))continue;let ej=ia>=0?nrm(r[ia]):'';if(/^no usar$/i.test(ej))ej='';M.set(k,{nom:ib>=0?nrm(r[ib]):'',ej,seg:is>=0?nrm(r[is]):''})}
+ return M;
+}
+function marcaFal(ms,pe){
+ const B=bdCuentas(ms),PP=new Map(),cods=new Map(),porNom=new Map();
+ if(ms){const ic=colDe(ms.cab,['Cuenta de cliente'],/cuenta de cliente/i),ib=colDe(ms.cab,['Empresa'],/^empresa|raz[oó]n|nombre/i);
+  if(ic>=0&&ib>=0)for(const r of ms.rows){const raw=nrm(r[ic]);if(!/^\d+$/.test(raw))continue;const n=nnF(r[ib]);let s=porNom.get(n);if(!s){s=new Set();porNom.set(n,s)}s.add(kCod(raw))}}
+ if(pe){const ip=pe.cab.indexOf('Pedido'),ir=pe.cab.indexOf('Razosocial');
+  for(const r of pe.rows){const p=nrm(r[ip]),k=kCod(r[4]),n=nnF(r[ir]);if(!PP.has(p))PP.set(p,k);if(k){let s=cods.get(n);if(!s){s=new Set();cods.set(n,s)}s.add(k)}}}
+ const segDe=k=>COD_INTERNOS.has(k)?'':marcaSeg((B.get(k)||{}).seg);
+ return (ped,dist,ma)=>{
+  const m0=nrm(ma);if(m0)return m0;                       /* Pending manda */
+  if(PP.has(ped))return segDe(PP.get(ped))||SIN_MARCA;   /* está en Pending sin marca: se usa el Segmento de su código */
+  const MP=SEG.ped.get(nrm(ped).toUpperCase());
+  if(MP){const k=kCod(MP.c);return segDe(k)||(MP.m==='HD'||MP.m==='FL'?MP.m:SIN_MARCA)}
+  const n=nnF(dist),s=porNom.get(n);
+  if(s&&![...s].some(k=>COD_INTERNOS.has(k))){const S=new Set([...s].map(segDe).filter(Boolean));if(S.size===1)return[...S][0]}   /* todas sus cuentas con Segmento dicen la misma marca */
+  const cs=cods.get(n);
+  if(cs&&cs.size===1)return segDe([...cs][0])||SIN_MARCA;
+  return SIN_MARCA;
+ };
+}
 function ejecutivoFal(ms,pe){
  const M=new Map(),porNom=new Map(),PP=new Map(),cods=new Map();
  if(ms){
@@ -1196,6 +1231,8 @@ function ejecutivoFal(ms,pe){
  return (ped,dist)=>{
   const P=PP.get(ped);
   if(P){const m=M.get(P.k);return (m&&m.n===P.n&&m.ej)||manual(P.k)||SIN_RESP}
+  const MP=SEG.ped.get(nrm(ped).toUpperCase());   /* código que el administrador le puso al pedido (solo si no está en Pending) */
+  if(MP){const k=kCod(MP.c),m=M.get(k);return (m&&m.ej)||manual(k)||SIN_RESP}
   const n=nnF(dist),s=porNom.get(n);
   if(s&&s.size===1)return[...s][0];
   const cs=cods.get(n);
@@ -1205,7 +1242,7 @@ function ejecutivoFal(ms,pe){
 }
 /* ---- Correo de novedades de material ---- */
 const LOGO_URL='https://camilobernalsilva-alt.github.io/hd-tablero-fl/';
-const MARCAS={HD:{n:'Hunter Douglas',can:'Canales HD',logo:'logo_hd.png',w:180,mail:'serviciohd@hdlao.com',wa:'573021163410',waT:'+57 302 116 3410'},
+const MARCAS={SM:{n:'Sin marca'},HD:{n:'Hunter Douglas',can:'Canales HD',logo:'logo_hd.png',w:180,mail:'serviciohd@hdlao.com',wa:'573021163410',waT:'+57 302 116 3410'},
  FL:{n:'Flexalum',can:'Canales Flexalum',logo:'logo_fl.png',w:170,mail:'servicioflexalum@hdlao.com',wa:'573021163408',waT:'+57 302 116 3408'}};
 /* Sunset (SS) es Hunter Douglas; sin marca en Pending se toma Hunter Douglas */
 const marcaRep=m=>String(m||'').trim().toUpperCase()==='FL'?'FL':'HD';
@@ -1320,7 +1357,7 @@ async function datosFal(){
   return{pedido:ped,item:r[g('# Item')],op,art:[r[g('Componente')],r[g('COD')],r[g('Cod. Color')],r[g('Color')]].join('-'),cc:String(r[g('COD')]||'').trim(),tam:String(r[g('Tamaño')]||'').trim(),cl:String(r[g('Cod. Color')]||'').trim(),coln:String(r[g('Color')]||'').trim(),comp:String(r[g('Componente')]||'').trim(),con:num(r[g('Consumo')]),dist:r[g('Distribuidor')],
    resp:isE?(fl===SIN_FECHA?SIN_FECHA:fd(fl)):txt(r[g('Responsable')]),obs:isE?(fl===SIN_FECHA?SIN_FECHA:fd(fl))+(p&&fa!==undefined&&fa!==fl?' (antes '+(fa===SIN_FECHA?SIN_FECHA:fd(fa))+')':''):txt(r[g('Observaciones')]),ett:isE,fl,fa:fa===undefined?'':fa,flt:eT(isE,fl,isH),fat:fa===undefined?'':eT(eP(k),fa,hP(k)),
    est:!p?'Sin comparar':fa===undefined?'Nuevo':fa===fl?'Igual':'Cambió',
-   cod:a.cod||'',ag:a.ag||'No',ge:a.ge||'No',df:q.df||'No',fam:q.fa||'No',dias:q.di==null?'No':q.di,mar:q.ma||'PV',
+   cod:a.cod||'',ag:a.ag||'No',ge:a.ge||'No',df:q.df||'No',fam:q.fa||'No',dias:q.di==null?'No':q.di,mar:q.ma||'',
    ea:q.ea||'No',sub:q.sub||'No',area:txt(r[g('Fecha de Llegada')]).toUpperCase()==='ETTES'?'Importada':areaDe(iAr>=0?r[iAr]:''),ori:'Base',
    val:pv.has(op)?pv.get(op):(q.v||0),vk:op||ped+'-'+r[g('# Item')],
    mat:isE?'ETTES · '+(fl===SIN_FECHA?SIN_FECHA:fd(fl)):(/^\d{4}-\d\d-\d\d$/.test(fl)?fd(fl):(fl?String(fl):'Sin fecha'))};
@@ -1345,7 +1382,7 @@ async function datosFal(){
   L0.push({pedido:y.ped,item:y.it,op,art:[y.desc,y.cod,y.cl,y.col].filter(Boolean).join('-')||'Accesorio',cc:y.cod,tam:y.tam,cl:y.cl,coln:y.col,comp:y.desc,con:y.con,dist:a.dist||(pe?'No está en Pending':''),
    resp:'',obs:y.obs,ett:false,fl,fa:fa===undefined?'':fa,flt:fd(fl),fat:fa===undefined?'':fd(fa),
    est:!(p&&p.acc)?'Sin comparar':fa===undefined?'Nuevo':fa===fl?'Igual':'Cambió',
-   cod:a.cod||'',ag:a.ag||'No',ge:a.ge||'No',df:q.df||'No',fam:q.fa||'No',dias:q.di==null?'No':q.di,mar:q.ma||'PV',ea:q.ea||'No',sub:q.sub||'No',area:areaDe(y.area),ori:'Accesorios',
+   cod:a.cod||'',ag:a.ag||'No',ge:a.ge||'No',df:q.df||'No',fam:q.fa||'No',dias:q.di==null?'No':q.di,mar:q.ma||'',ea:q.ea||'No',sub:q.sub||'No',area:areaDe(y.area),ori:'Accesorios',
    val:op&&pv.has(op)?pv.get(op):(y.it?q.v||0:0),vk:op||y.ped+'-'+(y.it||'acc')+'-'+(y.cod||y.desc),
    mat:/^\d{4}-\d\d-\d\d$/.test(fl)?fd(fl):(fl||'Sin fecha')});
  }
@@ -1355,7 +1392,11 @@ async function datosFal(){
  const distBase=new Map();L0.forEach(x=>{if(x.ori==='Base'&&x.dist&&!distBase.has(x.pedido))distBase.set(x.pedido,x.dist)});
  L0.forEach(x=>{if(x.ori==='Accesorios'&&x.dist==='No está en Pending'&&distBase.has(x.pedido))x.dist=distBase.get(x.pedido)});
  const msF=await get('master');
+ /* Pedido que no está en Pending con código puesto por el administrador: nombre y código salen de BD-Master */
+ L0.forEach(x=>{x.enp=pa.has(x.pedido);x.man=false});
+ if(msF&&SEG.ped.size){const B=bdCuentas(msF);L0.forEach(x=>{if(x.enp)return;const MP=SEG.ped.get(nrm(x.pedido).toUpperCase());if(!MP)return;const k=kCod(MP.c),b=B.get(k);if(b&&b.nom){x.dist=b.nom;x.cod=k;x.man=true}})}
  if(msF){const ejf=ejecutivoFal(msF,pe);L0.forEach(x=>{x.ag=ejf(x.pedido,x.dist)})}
+ {const mf=marcaFal(msF,pe);L0.forEach(x=>{x.mar=mf(x.pedido,x.dist,x.mar)})}
  /* Se excluyen las OP que en Pending están en otro estado agrupado (por ejemplo, Cartera) */
  const fueraOP=x=>pe&&x.op&&pea.has(x.op)&&pea.get(x.op)!=='Faltante';
  const OUT=L0.filter(fueraOP),L=L0.filter(x=>!fueraOP(x));
@@ -1470,19 +1511,19 @@ async function rFaltantes(){
  const msgRep=(tipo,html)=>{const m=$('#f-rm');if(!m)return;m.hidden=!html;m.className='msg'+(tipo==='err'?' err':' ok');m.innerHTML=html||''};
  const pintarRep=R=>{
   const el=$('#f-rep');if(!el)return;
-  const hoy=hoyK(),habil=esHabil(new Date(hoy+'T12:00:00')),nP=new Set(R.filter(esProyF).map(x=>x.pedido)).size;
+  const hoy=hoyK(),habil=esHabil(new Date(hoy+'T12:00:00')),nP=new Set(R.filter(esProyF).map(x=>x.pedido)).size,nPm=new Set(R.filter(x=>!x.enp&&(x.mar===SIN_MARCA||x.ag===SIN_RESP)).map(x=>x.pedido)).size;
   const G=new Map();
   const sinDist=new Set(R.filter(x=>!x.dist||x.dist==='No está en Pending').map(x=>x.pedido));
   for(const x of R){if(!x.dist||x.dist==='No está en Pending')continue;
    /* Proyectos también se reporta (decisión del 28/11/2026); se identifica con la etiqueta "Proyectos" */
-   const mar=marcaRep(x.mar),k=mar+'|'+nnF(x.dist);let g=G.get(k);
+   const mar=x.mar===SIN_MARCA?'SM':marcaRep(x.mar),k=mar+'|'+nnF(x.dist);let g=G.get(k);
    if(!g){g={k,mar,dist:String(x.dist||''),cod:'',ped:new Map(),mars:new Set()};G.set(k,g)}
    if(!g.cod&&x.cod)g.cod=String(x.cod);let a=g.ped.get(x.pedido);if(!a){a=[];g.ped.set(x.pedido,a)}a.push(x)}
-  const dosMarcas=new Map();G.forEach(g=>{const n=nnF(g.dist);dosMarcas.set(n,(dosMarcas.get(n)||0)+1)});
+  const dosMarcas=new Map();G.forEach(g=>{if(g.mar==='SM')return;const n=nnF(g.dist);dosMarcas.set(n,(dosMarcas.get(n)||0)+1)});
   RG=[...G.values()].map(g=>{
    const peds=[...g.ped.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([ped,A])=>{const p={ped,A,ej:A[0].ag,lineas:lineasRep(A)};p.ver=verF(p.ej);p.est=p.ver?estPedF(p,hoy):'';return p});
    const ejs=[...new Set(peds.map(p=>p.ej))],np=habil?peds.filter(p=>p.ver&&p.est!=='rep').length:0;
-   return{...g,peds,ej:ejs.join(', '),np,ver:peds.some(p=>p.ver),dos:dosMarcas.get(nnF(g.dist))>1};
+   return{...g,peds,ej:ejs.join(', '),np,ver:peds.some(p=>p.ver),dos:g.mar!=='SM'&&dosMarcas.get(nnF(g.dist))>1};
   }).filter(g=>!(HG.ok&&!HG.todos&&AU.ej)||g.ver)   /* el ejecutivo ve solo sus distribuidores */
    .sort((a,b)=>b.np-a.np||a.dist.localeCompare(b.dist,'es'));
   RG.forEach(g=>{const vs=g.peds.filter(p=>p.ver);g.ok=vs.length>0&&vs.every(p=>p.est==='rep');g.nsel=g.peds.filter(p=>SELF.has(p.ped)).length});
@@ -1505,6 +1546,7 @@ async function rFaltantes(){
     return'<tr class="rgf'+(g.ok?' rok':'')+'"><td class="dd" title="'+esc(g.dist)+'"><button class="tg" data-rg="'+i+'" aria-expanded="'+op+'" aria-label="Ver los pedidos de '+esc(g.dist)+'">'+(op?'⊟':'⊞')+'</button> '+esc((g.cod?g.cod+'-':'')+g.dist)+(g.dos?' <span class="sgt vc" title="Este distribuidor tiene pedidos de dos marcas: sale un reporte por marca">2 marcas</span>':'')+'</td><td class="dd" title="'+esc(g.ej)+'">'+esc(g.ej)+'</td><td>'+MARCAS[g.mar].n+'</td><td class="n" title="Pedidos marcados para el reporte">'+(g.nsel?g.nsel+' de '+g.peds.length:g.peds.length)+'</td><td>'+st+'</td><td><button type="button" class="btn ex rcp" data-rc="'+i+'">Copiar reporte</button></td></tr>'
      +g.peds.map(p=>'<tr class="det rg'+i+(SELF.has(p.ped)?' rsl':p.est==='rep'?' rok':'')+'"'+(op?'':' hidden')+'><td colspan="4" class="rpd"><label title="Incluir este pedido en el reporte"><input type="checkbox" class="rsel" data-rp="'+i+'|'+esc(p.ped)+'"'+(SELF.has(p.ped)||p.est==='rep'?' checked':'')+(p.est==='rep'&&!SELF.has(p.ped)&&!marcaF(p.ej)?' disabled':'')+'> Pedido <b>'+esc(p.ped)+'</b>'+(esProyF(p.A[0])?' <span class="sgt rz">Proyectos</span>':'')+' · '+p.lineas.length+(p.lineas.length===1?' artículo':' artículos')+(p.ej!==g.ej?' · '+esc(p.ej):'')+'</label></td><td colspan="2">'+est(p)+'</td></tr>').join('')}).join('')
    +'</tbody></table></div>':'')
+   +(AU.admin&&nPm?'<p class="msg err" role="status"><b>'+nPm+(nPm===1?' pedido no está':' pedidos no están')+' en Pending y '+(nPm===1?'no tiene':'no tienen')+' marca o ejecutivo.</b> Digita el código del distribuidor en Perfil &gt; Administración &gt; Seguimiento de ejecutivos &gt; Pedidos sin distribuidor.</p>':'')
    +(nP?'<p class="est">Proyectos (informativo, se reporta pero no cuenta en el avance del día): '+nP+(nP===1?' pedido':' pedidos')+' de la familia '+esc(SEG.fam.join(', '))+': '+[...new Set(R.filter(esProyF).map(x=>x.pedido))].sort().map(esc).join(', ')+'.</p>':'')
    +(sinDist.size?'<p class="est">Sin reporte porque no se sabe el distribuidor (accesorios de pedidos que no están en Pending ni en la hoja Base): '+[...sinDist].map(esc).join(', ')+'.</p>':'')
    +'</details>';svR();
@@ -1527,6 +1569,7 @@ async function rFaltantes(){
   if(sa){const ok=await copiarHtml(esc(sa.dataset.as));sa.textContent=ok?'Asunto copiado':'No se pudo copiar';return}
   const b=e.target.closest('.rcp');if(!b)return;
   const G0=RG[+b.dataset.rc];if(!G0)return;
+  if(G0.mar==='SM'){msgRep('err','Los pedidos de '+esc(G0.dist)+' no tienen marca: no se puede armar el correo. '+(AU.admin?'Define la marca en Perfil &gt; Administración &gt; Seguimiento de ejecutivos.':'Pídele al administrador que defina la marca.'));return}
   const G={...G0,peds:G0.peds.filter(p=>SELF.has(p.ped))};
   if(!G.peds.length){REPA.add(G0.k);pintar();msgRep('err','Marca los pedidos de '+esc(G0.dist)+' que quieres reportar (casillas de la lista o de la grilla de abajo).');return}
   const hoy=hoyK(),antes=(ped,k)=>{const u=ultRepF(ped);return u&&u.arts?u.arts[k]:''};
@@ -2510,8 +2553,8 @@ const needAuth=()=>!!SY.url;
 /* Seguimiento de ejecutivos (v48): ejecutivo de las cuentas sin "Empleado responsable" en BD-Master (asig, por cuenta) y familias financieras
    que en Faltantes son Proyectos (fam). Llegan del servidor con cada sincronización y se guardan en este navegador.
    srv=false: el Code.gs publicado todavía no tiene el seguimiento (hay que pegar el nuevo y publicar una versión). */
-const SEG={asig:new Map(),fam:['Proyectos'],srv:false};
-function segPoner(s){SEG.srv=!!s;if(!s)return;SEG.asig=new Map((s.asig||[]).map(x=>[kCod(x.c),x]));SEG.fam=Array.isArray(s.fam)?s.fam.map(String):['Proyectos'];LS.set(KS.seg,JSON.stringify(s))}
+const SEG={asig:new Map(),ped:new Map(),fam:['Proyectos'],srv:false};
+function segPoner(s){SEG.srv=!!s;if(!s)return;SEG.asig=new Map((s.asig||[]).map(x=>[kCod(x.c),x]));SEG.ped=new Map((s.ped||[]).map(x=>[nrm(x.p).toUpperCase(),x]));SEG.fam=Array.isArray(s.fam)?s.fam.map(String):['Proyectos'];LS.set(KS.seg,JSON.stringify(s))}
 try{const s=JSON.parse(LS.get(KS.seg)||'null');if(s)segPoner(s)}catch(e){}
 const syOn=()=>!!(SY.url&&AU.token);
 try{Object.assign(AU,JSON.parse(LS.get(KS.auth)||'{}'))}catch(e){}
@@ -2738,7 +2781,7 @@ onPut=(k,v)=>{
 async function limpiarLocal(){
  const ks=await idb('readonly',st=>st.getAllKeys())||[];
  for(const k of ks){if(SYNC_RE.test(k)||String(k).startsWith('_snap_')||k==='_ref')await putRaw(k,null)}
- [KS.meta,KS.dirty,KS.seg].forEach(k=>LS.del(k));SEG.asig=new Map();SEG.fam=['Proyectos'];SEG.srv=false;
+ [KS.meta,KS.dirty,KS.seg].forEach(k=>LS.del(k));SEG.asig=new Map();SEG.ped=new Map();SEG.fam=['Proyectos'];SEG.srv=false;
  aplicarSemilla();
 }
 function aplicarSemilla(){Object.keys(SEED0).forEach(k=>{SEED0[k]=[];SEED[k]=[]});Object.keys(EQUIV).forEach(k=>delete EQUIV[k])}
@@ -2992,7 +3035,7 @@ async function segAccion(op,extra,okTxt){
 }
 async function rSegAdm(){
  const el0=document.getElementById('segadm');if(!el0||!AU.admin)return;
- const [EJ,SR,pe]=await Promise.all([ADM.ejs&&!ADM.ejs.cargando?ADM.ejs:listaEjecutivos(),sinResponsable(),get('pending')]);
+ const [EJ,SR,pe,msA,DF]=await Promise.all([ADM.ejs&&!ADM.ejs.cargando?ADM.ejs:listaEjecutivos(),sinResponsable(),get('pending'),get('master'),datosFal()]);
  const el=document.getElementById('segadm');if(!el)return;
  /* Familias financieras: las que trae Pending en DCanalFinanciera (el filtro "Familia Financiera" de Faltantes) más las ya elegidas */
  const fam=new Set(SEG.fam),opc=new Set(SEG.fam);
@@ -3000,6 +3043,8 @@ async function rSegAdm(){
  const fams=[...opc].sort((a,b)=>a.localeCompare(b,'es'));
  const asig=[...SEG.asig.values()].sort((a,b)=>a.c.localeCompare(b.c,'es',{numeric:true}));
  const dis=SEG.srv&&!SADM.busy?'':' disabled';
+ const BDc=bdCuentas(msA),PA=[...SEG.ped.values()].sort((a,b)=>a.p.localeCompare(b.p,'es',{numeric:true}));
+ const PM=DF?[...new Map(DF.L.filter(x=>!x.enp&&!x.man&&(x.mar===SIN_MARCA||x.ag===SIN_RESP)).map(x=>[x.pedido,x])).values()].sort((a,b)=>a.pedido.localeCompare(b.pedido)):[];
  const inEj=(attrs,val)=>'<input type="text" class="ejin" list="ejlist" '+attrs+' value="'+esc(val||'')+'" placeholder="Nombre del ejecutivo"'+dis+'>';
  el.innerHTML='<h3 class="eqsub">Seguimiento de ejecutivos</h3>'
  +(SEG.srv?'':'<p class="msg err" role="alert"><b>El servidor todavía no tiene el seguimiento.</b> Pega el Code.gs nuevo en Apps Script y publica una nueva versión de la implementación (Implementar &gt; Gestionar implementaciones &gt; editar &gt; Nueva versión). Mientras tanto, estas opciones quedan bloqueadas y el resto del tablero funciona igual.</p>')
@@ -3017,6 +3062,16 @@ async function rSegAdm(){
    +SR.map(x=>'<tr><td>'+esc(x.c)+'</td><td>'+esc(x.d)+'</td><td>'+esc(x.t)+'</td><td class="n">'+x.g.size+'</td><td>'+inEj('data-sc="'+esc(x.c)+'" data-sd="'+esc(x.d)+'"','')+'</td><td><button type="button" class="btn sec sm" data-sa="'+esc(x.c)+'"'+dis+'>Asignar</button></td></tr>').join('')
    +'</tbody></table></div>')
  +'</div>'
+ +'<h3 class="eqsub">Pedidos sin distribuidor</h3>'
+ +'<p class="est">Pedidos de Faltantes que no están en Pending y cuyo ejecutivo o marca no se pudo deducir. Digita el código del distribuidor: el tablero busca el nombre, el ejecutivo y la marca en BD-Master (Segmento FX = Flexalum, HD = Hunter Douglas) y el pedido pasa a la gestión de ese ejecutivo. Los códigos 00499 y 00500 venden las dos marcas: ahí eliges la marca. Si el pedido llega después en Pending, manda Pending.</p>'
+ +(!msA?'<p class="est">'+pideCarga('Carga BD-Master en la pestaña Carga','Pídele al administrador que cargue BD-Master')+' para buscar los códigos de distribuidor.</p>'
+  :!DF?'<p class="est">'+pideCarga('Carga Faltantes','Pídele al administrador que cargue Faltantes')+' para ver los pedidos sin distribuidor.</p>'
+  :!PM.length?'<p class="est">Todos los pedidos de Faltantes tienen distribuidor, ejecutivo y marca.</p>'
+  :'<div class="tw eqt"><table><thead><tr><th>Pedido</th><th>Distribuidor del archivo</th><th>Ejecutivo</th><th>Marca</th><th>Código de distribuidor</th><th>Resultado en BD-Master</th><th>Marca</th><th></th></tr></thead><tbody>'
+   +PM.map(x=>'<tr><td>'+esc(x.pedido)+'</td><td>'+esc(x.dist)+'</td><td>'+esc(x.ag)+'</td><td>'+esc(x.mar)+'</td><td><input type="text" class="ejin" maxlength="12" data-pc="'+esc(x.pedido)+'" placeholder="Ej. 00123" aria-label="Código de distribuidor del pedido '+esc(x.pedido)+'"'+dis+'></td><td class="pvw" data-pv="'+esc(x.pedido)+'"><span class="est">Digita el código</span></td><td><select class="ejin" data-pm="'+esc(x.pedido)+'" aria-label="Marca del pedido '+esc(x.pedido)+'"'+dis+'><option value="">Según Segmento</option><option value="HD">Hunter Douglas</option><option value="FL">Flexalum</option></select></td><td><button type="button" class="btn sec sm" data-pg="'+esc(x.pedido)+'"'+dis+'>Guardar</button></td></tr>').join('')
+   +'</tbody></table></div>')
+ +(PA.length?'<div class="tw eqt"><table><thead><tr><th>Pedido asignado</th><th>Código</th><th>Distribuidor</th><th>Marca</th><th>Asignado por</th><th>Fecha</th><th></th></tr></thead><tbody>'
+   +PA.map(x=>'<tr><td>'+esc(x.p)+'</td><td>'+esc(x.c)+'</td><td>'+esc(x.d)+'</td><td>'+esc(x.m||'Según Segmento')+'</td><td>'+esc(x.u)+'</td><td>'+(x.t?esc(syFecha(Date.parse(x.t))):'—')+'</td><td><button type="button" class="btn sec sm dang" data-pq="'+esc(x.p)+'"'+dis+'>Quitar</button></td></tr>').join('')+'</tbody></table></div>':'')
  +'<h3 class="eqsub">Cuentas asignadas</h3>'
  +(asig.length?'<div class="tw eqt"><table><thead><tr><th>Cuenta</th><th>Distribuidor</th><th>Ejecutivo</th><th>Asignada por</th><th>Fecha</th><th></th></tr></thead><tbody>'
    +asig.map(x=>'<tr><td>'+esc(x.c)+'</td><td>'+esc(x.d)+'</td><td><b>'+esc(x.e)+'</b>'+(ejEnBD(x.e)?'':'<span class="ejav">No aparece en BD-Master</span>')+'</td><td>'+esc(x.u)+'</td><td>'+(x.t?esc(syFecha(Date.parse(x.t))):'—')+'</td><td><button type="button" class="btn sec sm dang" data-sq="'+esc(x.c)+'"'+dis+'>Quitar</button></td></tr>').join('')
@@ -3028,6 +3083,23 @@ async function rSegAdm(){
   if(!ej){SADM.msg=['err','Escribe o elige el ejecutivo de la cuenta '+b.dataset.sa+'.'];return rSegAdm()}
   segAccion('segAsignar',{cuenta:b.dataset.sa,dist:i.dataset.sd,ej},'Cuenta '+b.dataset.sa+' asignada a '+ej+'.');
  });
+ const infoPed=ped=>{
+  const c=el.querySelector('input[data-pc="'+CSS.escape(ped)+'"]'),sel=el.querySelector('select[data-pm="'+CSS.escape(ped)+'"]'),k=kCod(nrm(c&&c.value)),b=BDc.get(k);
+  if(!k)return{k:'',txt:'Digita el código'};
+  if(!b)return{k,err:true,txt:'El código '+k+' no está en BD-Master'};
+  const seg=COD_INTERNOS.has(k)?'':marcaSeg(b.seg),mar=seg||sel.value;
+  return{k,b,mar,needM:!seg,txt:b.nom+' · '+(b.ej||'Sin responsable')+' · '+(seg?(seg==='FL'?'Flexalum':'Hunter Douglas'):(COD_INTERNOS.has(k)?'código interno: elige la marca':'sin Segmento: elige la marca'))};
+ };
+ const pintaInfo=ped=>{const i=infoPed(ped),td=el.querySelector('td[data-pv="'+CSS.escape(ped)+'"]');if(td)td.innerHTML='<span class="'+(i.err?'ejav':'est')+'">'+esc(i.txt)+'</span>'};
+ el.querySelectorAll('input[data-pc],select[data-pm]').forEach(i=>i.addEventListener(i.tagName==='SELECT'?'change':'input',()=>pintaInfo(i.dataset.pc||i.dataset.pm)));
+ el.querySelectorAll('[data-pg]').forEach(b=>b.onclick=()=>{
+  const ped=b.dataset.pg,i=infoPed(ped);
+  if(!i.k||i.err||!i.b){SADM.msg=['err',i.k?'El código '+i.k+' no está en BD-Master.':'Digita el código de distribuidor del pedido '+ped+'.'];return rSegAdm()}
+  if(!i.mar){SADM.msg=['err','El código '+i.k+' no define la marca: elígela para el pedido '+ped+'.'];return rSegAdm()}
+  const sel=el.querySelector('select[data-pm="'+CSS.escape(ped)+'"]');
+  segAccion('segPedido',{pedido:ped,cuenta:i.k,marca:i.needM?i.mar:(sel&&sel.value)||'',dist:i.b.nom},'Pedido '+ped+' asignado a '+i.b.nom+' ('+i.k+').');
+ });
+ el.querySelectorAll('[data-pq]').forEach(b=>b.onclick=()=>segAccion('segPedido',{pedido:b.dataset.pq,cuenta:''},'Se quitó la asignación del pedido '+b.dataset.pq+'.'));
  el.querySelectorAll('[data-sq]').forEach(b=>b.onclick=()=>segAccion('segAsignar',{cuenta:b.dataset.sq,ej:''},'Se quitó la asignación de la cuenta '+b.dataset.sq+'.'));
 }
 
