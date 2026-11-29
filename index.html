@@ -1223,11 +1223,13 @@ function fechaRep(x){
 /* Líneas de un pedido: un artículo (COD + Cod. Color) una sola vez, con el consumo sumado y la fecha más lejana */
 /* Artículo descontinuado: la observación de Base o Accesorios lo dice (también "en proceso de compra autorizado"; decisión del 28/11/2026). Los ETTES no traen observación */
 const descRep=x=>!x.ett&&/descontinuad/i.test(String(x.obs||''));
+/* Artículo en repinte: la observación dice "Gestionar repinte de material" (también con errores de digitación, por eso se busca la raíz "repint"; decisión del 29/11/2026) */
+const repiRep=x=>!x.ett&&/repint/i.test(String(x.obs||''));
 function lineasRep(A){
  const m=new Map();
  for(const x of A){const k=(x.cc||x.comp)+'|'+(x.cl||x.coln),f=fechaRep(x);let a=m.get(k);
-  if(!a){a={k,comp:x.comp||x.art,col:x.coln||'',con:0,f,dc:false};m.set(k,a)}
-  if(descRep(x))a.dc=true;
+  if(!a){a={k,comp:x.comp||x.art,col:x.coln||'',con:0,f,dc:false,rp:false};m.set(k,a)}
+  if(descRep(x))a.dc=true;if(repiRep(x))a.rp=true;
   a.con+=x.con;if(f.d&&(!a.f.d||f.d>a.f.d))a.f=f}
  return[...m.values()];
 }
@@ -1247,7 +1249,7 @@ function correoRep(G,hoy,antes){
  for(const p of G.peds){
   h+='<p style="margin:0 0 4px;'+F+'font-size:10pt;color:#F08200;font-weight:bold;text-decoration:underline">Pedido '+esc(p.ped)+'</p><ul style="margin:0 0 6px;padding-left:22px;'+F+'font-size:10pt;color:#2B343A">';
   for(const l of p.lineas){const ant=antes&&antes(p.ped,l.k);
-   h+='<li style="margin:0 0 2px">'+esc(l.comp)+(l.col?' · '+esc(l.col):'')+' · Consumo: '+fNumRep(l.con)+' · '+(l.dc?'Artículo descontinuado':(l.f.e?'Fecha estimada de llegada: ':'Fecha de solución: ')+esc(txtFechaRep(l.f.t))+(ant&&ant!==l.f.t?' (antes '+esc(txtFechaRep(ant))+')':''))+'</li>'}
+   h+='<li style="margin:0 0 2px">'+esc(l.comp)+(l.col?' · '+esc(l.col):'')+' · Consumo: '+fNumRep(l.con)+' · '+(l.dc?'Artículo descontinuado':(l.f.e?'Fecha estimada de llegada: ':'Fecha de solución: ')+esc(txtFechaRep(l.f.t))+(ant&&ant!==l.f.t?' (antes '+esc(txtFechaRep(ant))+')':'')+(l.rp?' · Artículo en proceso de pintura':''))+'</li>'}
   h+='</ul>';
  }
  h+='<p style="'+P+'margin-top:6px">'+CIERRE_FIJO+'</p>'
@@ -1405,7 +1407,7 @@ async function rFaltantes(){
    +'</details>';
  }
  el.innerHTML='<h2 class="tt">Análisis de faltantes</h2><div class="chips fq" id="f-ch"><span data-fq="" title="Ver todos"><b id="f-np"></b>pedidos</span><span data-fq="" title="Ver todos"><b id="f-nf"></b>faltantes</span><span data-fq="" title="Ver todos"><b id="f-nk"></b>consumo total</span><span data-fq="" title="Ver todos"><b id="f-nv"></b>valor</span>'
-  +'<span class="a" data-fq="sinrep" title="Filtrar los pedidos sin reportar hoy"><b id="f-nsr">…</b>sin reportar hoy</span><span data-fq="rep" title="Filtrar los pedidos reportados hoy"><b id="f-nrh">…</b>reportados hoy</span>'
+  +'<span data-fq="repinte" title="Filtrar los artículos en repinte de material"><b id="f-nrp"></b>en repinte</span><span class="a" data-fq="sinrep" title="Filtrar los pedidos sin reportar hoy"><b id="f-nsr">…</b>sin reportar hoy</span><span data-fq="rep" title="Filtrar los pedidos reportados hoy"><b id="f-nrh">…</b>reportados hoy</span>'
   +(p?'<span class="r" data-fq="cambio" title="Filtrar los que cambiaron de fecha"><b id="f-nc"></b>cambiaron de fecha</span><span class="r" data-fq="ettes" title="Filtrar los ETTES que cambiaron"><b id="f-ne"></b>ETTES cambiaron</span><span class="a" data-fq="nuevo" title="Filtrar los nuevos"><b id="f-nn"></b>nuevos</span><span><b>'+SL.length+'</b>salieron'+(pe?' · $ '+Math.round(SLV).toLocaleString('es-CO'):'')+'</span>':'')
   +'</div><details class="nota"><summary>ⓘ Cómo se calcula</summary><p class="est">'+'Archivo de hoy: '+esc(c.archivo)+' (cargado el '+esc(new Date(c.cargado).toLocaleString('es-CO'))+'). '+(p?'Comparado contra '+esc(p.archivo)+'. “HOY” se toma como la fecha del reporte ('+fd(refC)+'). ':'No hay carga anterior. '+pideCarga('En la pestaña Carga puedes subir una con “Cargar como día anterior”. ','Pídele al administrador que cargue la del día anterior para comparar. '))
   +'El valor sale de Pending, cruzando por OP, y se cuenta una sola vez por OP aunque le falten varios componentes (en la grilla, las filas repetidas dicen “misma OP”). Se excluyen las OP que en Pending están en otro estado agrupado (por ejemplo, Cartera), para cuadrar con Análisis Pending; quedan en el cuadre y en la hoja “Excluidos” al exportar. En los faltantes ETTES, la fecha de llegada de la hoja ETTES se copia también en Responsable y Observaciones (“'+SIN_FECHA+'” si no tiene).'+(c.ettes?'':' Este archivo se cargó sin la hoja ETTES: '+pideCarga('vuelve a cargarlo en la pestaña Carga.','pídele al administrador que lo vuelva a cargar.'))+(pe?'':' '+pideCarga('Carga Pending','Pídele al administrador que cargue Pending')+' para ver ejecutivo, zona, días, marca, familias y valor.')+'</p></details>'+slHtml
@@ -1428,6 +1430,7 @@ async function rFaltantes(){
   const TK=R.reduce((s,x)=>s+x.con,0),fk=v=>v.toLocaleString('es-CO',{maximumFractionDigits:2});
   $('#f-nk').textContent=fk(TK);
   pintarRep(R);
+  {const e=$('#f-nrp');if(e)e.textContent=new Set(R.filter(repiRep).map(x=>(x.cc||x.comp)+'|'+(x.cl||x.coln))).size.toLocaleString('es-CO')}
   if($('#f-nc')){$('#f-nc').textContent=R.filter(x=>x.est==='Cambió').length;$('#f-nn').textContent=R.filter(x=>x.est==='Nuevo').length;$('#f-ne').textContent=R.filter(x=>x.est==='Cambió'&&x.ett).length}
   if(!R.length){$('#f-t').innerHTML=vacio('Ningún faltante coincide con los filtros.');return}
   const GP=new Map();for(const x of R){let a=GP.get(x.pedido);if(!a){a=[];GP.set(x.pedido,a)}a.push(x)}
@@ -1459,7 +1462,7 @@ async function rFaltantes(){
   const a=$('#f-nsr'),b=$('#f-nrh');if(a)a.textContent=HG.ok?nsr.toLocaleString('es-CO'):'…';if(b)b.textContent=HG.ok?nrh.toLocaleString('es-CO'):'…';
   const f=FQ.fChip||'';document.querySelectorAll('#f-ch [data-fq]').forEach(el=>el.classList.toggle('on',!!f&&el.dataset.fq===f));
   if(!f)return R0;
-  return R0.filter(x=>f==='cambio'?x.est==='Cambió':f==='ettes'?x.est==='Cambió'&&x.ett:f==='nuevo'?x.est==='Nuevo':f==='sinrep'?pendHoyF.has(x.pedido)&&pendHoyF.get(x.pedido)!=='rep':f==='rep'?pendHoyF.get(x.pedido)==='rep':true);
+  return R0.filter(x=>f==='cambio'?x.est==='Cambió':f==='ettes'?x.est==='Cambió'&&x.ett:f==='nuevo'?x.est==='Nuevo':f==='sinrep'?pendHoyF.has(x.pedido)&&pendHoyF.get(x.pedido)!=='rep':f==='rep'?pendHoyF.get(x.pedido)==='rep':f==='repinte'?repiRep(x):true);
  };
  $('#f-ch').onclick=e=>{const c=e.target.closest('[data-fq]');if(!c)return;const v=c.dataset.fq;FQ.fChip=FQ.fChip===v?'':v;pintar()};
  const verF=ej=>HG.ok&&HG.u===AU.email&&(HG.todos||(!!AU.ej&&ejIgual(AU.ej,ej)));
