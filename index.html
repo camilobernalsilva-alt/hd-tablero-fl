@@ -1243,15 +1243,17 @@ function ejecutivoFal(ms,pe){
  if(pe){const ip=pe.cab.indexOf('Pedido'),ir=pe.cab.indexOf('Razosocial');
   for(const r of pe.rows){const p=nrm(r[ip]),k=kCod(r[4]),n=nnF(r[ir]);if(!PP.has(p))PP.set(p,{k,n});if(k){let s=cods.get(n);if(!s){s=new Set();cods.set(n,s)}s.add(k)}}}
  const manual=k=>{const a=k&&SEG.asig.get(k);return a&&a.e?a.e:''};
+ const codNom=new Map();   /* nombre → primer código numérico (para la reasignación temporal cuando el pedido se ubica por nombre) */
+ M.forEach((v,k)=>{if(/^\d+$/.test(k)&&(!codNom.has(v.n)||k<codNom.get(v.n)))codNom.set(v.n,k)});
  return (ped,dist)=>{
   const P=PP.get(ped);
-  if(P){const m=M.get(P.k);return (m&&m.n===P.n&&m.ej)||manual(P.k)||SIN_RESP}
+  if(P){const m=M.get(P.k);return ejTemp((m&&m.n===P.n&&m.ej)||manual(P.k)||SIN_RESP,P.k)}
   const MP=SEG.ped.get(nrm(ped).toUpperCase());   /* código que el administrador le puso al pedido (solo si no está en Pending) */
-  if(MP){const k=kCod(MP.c),m=M.get(k);return (m&&m.ej)||manual(k)||SIN_RESP}
+  if(MP){const k=kCod(MP.c),m=M.get(k);return ejTemp((m&&m.ej)||manual(k)||SIN_RESP,k)}
   const n=nnF(dist),s=porNom.get(n);
-  if(s&&s.size===1)return[...s][0];
+  if(s&&s.size===1)return ejTemp([...s][0],codNom.get(n));
   const cs=cods.get(n);
-  if(cs&&cs.size===1){const k=[...cs][0],m=M.get(k);return (m&&m.ej)||manual(k)||SIN_RESP}
+  if(cs&&cs.size===1){const k=[...cs][0],m=M.get(k);return ejTemp((m&&m.ej)||manual(k)||SIN_RESP,k)}
   return SIN_RESP;
  };
 }
@@ -1410,7 +1412,7 @@ async function datosFal(){
  /* Pedido que no está en Pending con código puesto por el administrador: nombre y código salen de BD-Master */
  L0.forEach(x=>{x.enp=pa.has(x.pedido);x.man=false;const E=SEG.ped.get(nrm(x.pedido).toUpperCase());x.exc=!x.enp&&!!E&&E.c===COD_EXCLUIR});   /* exc: el administrador lo sacó del reporte */
  if(msF&&SEG.ped.size){const B=bdCuentas(msF);L0.forEach(x=>{if(x.enp)return;const MP=SEG.ped.get(nrm(x.pedido).toUpperCase());if(!MP)return;const k=kCod(MP.c),b=B.get(k);if(b&&b.nom){x.dist=b.nom;x.cod=k;x.man=true}})}
- if(msF){const ejf=ejecutivoFal(msF,pe);L0.forEach(x=>{x.ag=ejf(x.pedido,x.dist)})}
+ if(msF){const ejf=ejecutivoFal(msF,pe);L0.forEach(x=>{x.ag=ejf(x.pedido,x.dist);x.kc=EJK;x.ag0=EJ0})}
  {const mf=marcaFal(msF,pe);L0.forEach(x=>{x.mar=mf(x.pedido,x.dist,x.mar)})}
  /* Se excluyen las OP que en Pending están en otro estado agrupado (por ejemplo, Cartera) */
  const fueraOP=x=>pe&&x.op&&pea.has(x.op)&&pea.get(x.op)!=='Faltante';
@@ -1880,7 +1882,7 @@ async function datosGar(){
   const nf=nrm(v(r,'NomeFantasia')),cod=nrm(nf.split('-')[0])||nrm(v(r,'Cliente')),e=eje.get(kCod(cod))||{},asg=e.ag?null:SEG.asig.get(kCod(cod));
   const est0=nrm(v(r,'Estado'));
   I.push({k:id+'|'+ped+'|'+dias,id,ped,dist:nf,cod,dias,fe:fe instanceof Date?dkL(fe):'',est:est0,al:alertaGar(est0,dias)?'Fuera de tiempo':'En tiempo',neg:nrm(v(r,'Negocio')),
-   def:t==='0'?'Garantia':t==='1'?'Reparacion':(t||'Sin dato'),ej:e.ag||(asg?asg.e:(!ms?'Sin dato':e.ms?'Vacío en BD-Master':'No está en BD-Master')),ge:e.ge||'Sin dato',gu:mGu.g.get(id)||'',
+   def:t==='0'?'Garantia':t==='1'?'Reparacion':(t||'Sin dato'),ej:ejTemp(e.ag||(asg?asg.e:(!ms?'Sin dato':e.ms?'Vacío en BD-Master':'No está en BD-Master')),kCod(cod)),kc:EJK,ej0:EJ0,ge:e.ge||'Sin dato',gu:mGu.g.get(id)||'',
    fecha:v(r,'fecha') instanceof Date?dkL(v(r,'fecha')):'',cf:nrm(v(r,'clienteFinal')),fac:nrm(v(r,'factura')),
    it:v(r,'item'),pr:nrm(v(r,'desProd')),lin:nrm(v(r,'DLinea'))||'Sin línea',can:v(r,'cantidad'),pb:nrm(v(r,'problema')),an:nrm(v(r,'analisis')),ip:v(r,'itemPed')});
  }
@@ -2568,8 +2570,26 @@ const needAuth=()=>!!SY.url;
 /* Seguimiento de ejecutivos (v48): ejecutivo de las cuentas sin "Empleado responsable" en BD-Master (asig, por cuenta) y familias financieras
    que en Faltantes son Proyectos (fam). Llegan del servidor con cada sincronización y se guardan en este navegador.
    srv=false: el Code.gs publicado todavía no tiene el seguimiento (hay que pegar el nuevo y publicar una versión). */
-const SEG={asig:new Map(),ped:new Map(),fam:['Proyectos'],srv:false};
-function segPoner(s){SEG.srv=!!s;if(!s)return;SEG.asig=new Map((s.asig||[]).map(x=>[kCod(x.c),x]));SEG.ped=new Map((s.ped||[]).map(x=>[nrm(x.p).toUpperCase(),x]));SEG.fam=Array.isArray(s.fam)?s.fam.map(String):['Proyectos'];LS.set(KS.seg,JSON.stringify(s))}
+const SEG={asig:new Map(),ped:new Map(),fam:['Proyectos'],srv:false,reas:[]};
+/* Etapa 6 · Reasignación temporal: entre Inicio y Fin (inclusive) los distribuidores del titular pasan al reemplazo que dice el reparto guardado;
+   una cuenta que no estaba en el reparto (distribuidor nuevo) va a un reemplazo fijo según su código. EJK y EJ0 quedan con la cuenta y el ejecutivo original de la última consulta. */
+let EJK='',EJ0='';
+function ejTemp(ej,k,dia){
+ EJ0=ej;EJK=k||'';
+ if(!k||!SEG.reas.length||!ejReal(ej))return ej;
+ const d=dia||hoyK();
+ for(const R of SEG.reas)if(R.i<=d&&d<=R.f&&R.r.length&&ejIgual(R.t,ej)){const m=R.m[k];if(m)return m;let h=0;for(const c of k)h+=c.charCodeAt(0);return R.r[h%R.r.length]}
+ return ej;
+}
+/* Nota del Perfil: a quién cubre el usuario hoy (o la ausencia de su propio ejecutivo) */
+function reasNota(){
+ if(!AU.ej)return'';const d=hoyK(),A=SEG.reas.filter(x=>x.i<=d&&d<=x.f);
+ const c=A.filter(x=>x.r.some(y=>ejIgual(y,AU.ej))).map(x=>'cubres a <b>'+esc(x.t)+'</b> hasta el '+fd(x.f));
+ const a=A.find(x=>ejIgual(x.t,AU.ej));
+ return(c.length?'<br>Reasignación temporal: '+c.join('; ')+'.':'')+(a?'<br>Tus distribuidores están reasignados a '+esc(a.r.join(', '))+' hasta el '+fd(a.f)+'.':'');
+}
+const reasEstado=(R,d)=>R.f<d?'Terminada':R.i>d?'Programada':'Activa';
+function segPoner(s){SEG.srv=!!s;if(!s)return;SEG.asig=new Map((s.asig||[]).map(x=>[kCod(x.c),x]));SEG.ped=new Map((s.ped||[]).map(x=>[nrm(x.p).toUpperCase(),x]));SEG.fam=Array.isArray(s.fam)?s.fam.map(String):['Proyectos'];SEG.reas=(Array.isArray(s.reas)?s.reas:[]).map(x=>({id:String(x.id),t:String(x.t),r:(x.r||[]).map(String),i:String(x.i),f:String(x.f),m:x.m&&typeof x.m==='object'?x.m:{},u:String(x.u||''),c:String(x.c||'')}));LS.set(KS.seg,JSON.stringify(s))}
 try{const s=JSON.parse(LS.get(KS.seg)||'null');if(s)segPoner(s)}catch(e){}
 const syOn=()=>!!(SY.url&&AU.token);
 try{Object.assign(AU,JSON.parse(LS.get(KS.auth)||'{}'))}catch(e){}
@@ -2796,7 +2816,7 @@ onPut=(k,v)=>{
 async function limpiarLocal(){
  const ks=await idb('readonly',st=>st.getAllKeys())||[];
  for(const k of ks){if(SYNC_RE.test(k)||String(k).startsWith('_snap_')||k==='_ref')await putRaw(k,null)}
- [KS.meta,KS.dirty,KS.seg].forEach(k=>LS.del(k));SEG.asig=new Map();SEG.ped=new Map();SEG.fam=['Proyectos'];SEG.srv=false;
+ [KS.meta,KS.dirty,KS.seg].forEach(k=>LS.del(k));SEG.asig=new Map();SEG.ped=new Map();SEG.fam=['Proyectos'];SEG.reas=[];SEG.srv=false;
  aplicarSemilla();
 }
 function aplicarSemilla(){Object.keys(SEED0).forEach(k=>{SEED0[k]=[];SEED[k]=[]});Object.keys(EQUIV).forEach(k=>delete EQUIV[k])}
@@ -2915,7 +2935,7 @@ async function rEquipo(){
  const filas=SY.items.filter(x=>SYNC_RE.test(x.k)&&!x.k.startsWith('inv_2')).sort((a,b)=>nomBase(a.k).localeCompare(nomBase(b.k),'es'));
  const dias=SY.items.filter(x=>x.k.startsWith('inv_2')).length;
  const pwBox='<details class="pw"'+(perm('perfil')?'':' open')+'><summary>Cambiar contraseña</summary><div class="ffs"><label class="fld"><span>Contraseña actual</span><span class="pwwrap"><input type="password" id="pfold" autocomplete="current-password">'+ojoBtn+'</span></label><label class="fld"><span>Nueva contraseña</span><span class="pwwrap"><input type="password" id="pfnew" autocomplete="new-password">'+ojoBtn+'</span></label><label class="fld"><span>Confirma la nueva contraseña</span><span class="pwwrap"><input type="password" id="pfnew2" autocomplete="new-password">'+ojoBtn+'</span></label><button type="button" class="btn sec" id="pfpass">Cambiar contraseña</button></div></details>';
- const cabPerfil='<div class="prof"><span class="avatar" aria-hidden="true">'+esc(ini(AU.name||AU.email))+'</span><span class="pt"><b>'+esc(AU.name)+'</b><span class="est">'+esc(AU.email)+'</span><span class="rolechip'+(AU.admin?' adm':'')+'">'+(AU.owner?'Administrador principal':AU.admin?'Administrador':'Usuario')+'</span><span class="est" id="pf-ej">'+(AU.ej?'Tu ejecutivo: <b>'+esc(AU.ej)+'</b>':'Sin ejecutivo asignado')+'</span></span></div>';
+ const cabPerfil='<div class="prof"><span class="avatar" aria-hidden="true">'+esc(ini(AU.name||AU.email))+'</span><span class="pt"><b>'+esc(AU.name)+'</b><span class="est">'+esc(AU.email)+'</span><span class="rolechip'+(AU.admin?' adm':'')+'">'+(AU.owner?'Administrador principal':AU.admin?'Administrador':'Usuario')+'</span><span class="est" id="pf-ej">'+(AU.ej?'Tu ejecutivo: <b>'+esc(AU.ej)+'</b>':'Sin ejecutivo asignado')+reasNota()+'</span></span></div>';
  /* Sin el permiso "perfil" la persona solo ve su cuenta y el cambio de contraseña */
  if(!perm('perfil')){
   el.innerHTML='<h2 class="tt">Mi perfil</h2><div class="grid eq"><article class="card">'+cabPerfil
@@ -3088,6 +3108,7 @@ async function rSegAdm(){
  +(PA.length?'<div class="tw eqt"><table><thead><tr><th>Pedido asignado</th><th>Código</th><th>Distribuidor</th><th>Marca</th><th>Asignado por</th><th>Fecha</th><th></th></tr></thead><tbody>'
    +PA.map(x=>'<tr><td>'+esc(x.p)+'</td><td>'+esc(x.c)+'</td><td>'+esc(x.d)+'</td><td>'+esc(x.m||'Según Segmento')+'</td><td>'+esc(x.u)+'</td><td>'+(x.t?esc(syFecha(Date.parse(x.t))):'—')+'</td><td><button type="button" class="btn sec sm dang" data-pq="'+esc(x.p)+'"'+dis+'>Quitar</button></td></tr>').join('')+'</tbody></table></div>':'')
  +(PX.length?'<p class="est">Pedidos excluidos del reporte (no salen en el reporte a distribuidores ni cuentan en el avance de nadie; siguen en la grilla):</p><div class="tw eqt"><table><thead><tr><th>Pedido</th><th>Distribuidor del archivo</th><th>Excluido por</th><th>Fecha</th><th></th></tr></thead><tbody>'+PX.map(x=>'<tr><td>'+esc(x.p)+'</td><td>'+esc(x.d)+'</td><td>'+esc(x.u)+'</td><td>'+(x.t?esc(syFecha(Date.parse(x.t))):'—')+'</td><td><button type="button" class="btn sec sm" data-pq="'+esc(x.p)+'"'+dis+'>Volver al reporte</button></td></tr>').join('')+'</tbody></table></div>':'')
+ +reasHtml(EJ,dis)
  +'<h3 class="eqsub">Cuentas asignadas</h3>'
  +(asig.length?'<div class="tw eqt"><table><thead><tr><th>Cuenta</th><th>Distribuidor</th><th>Ejecutivo</th><th>Asignada por</th><th>Fecha</th><th></th></tr></thead><tbody>'
    +asig.map(x=>'<tr><td>'+esc(x.c)+'</td><td>'+esc(x.d)+'</td><td><b>'+esc(x.e)+'</b>'+(ejEnBD(x.e)?'':'<span class="ejav">No aparece en BD-Master</span>')+'</td><td>'+esc(x.u)+'</td><td>'+(x.t?esc(syFecha(Date.parse(x.t))):'—')+'</td><td><button type="button" class="btn sec sm dang" data-sq="'+esc(x.c)+'"'+dis+'>Quitar</button></td></tr>').join('')
@@ -3118,6 +3139,70 @@ async function rSegAdm(){
  el.querySelectorAll('[data-px]').forEach(b=>b.onclick=()=>segAccion('segPedido',{pedido:b.dataset.px,cuenta:COD_EXCLUIR,dist:b.dataset.pd},'Pedido '+b.dataset.px+' excluido del reporte.'));
  el.querySelectorAll('[data-pq]').forEach(b=>b.onclick=()=>segAccion('segPedido',{pedido:b.dataset.pq,cuenta:''},'Pedido '+b.dataset.pq+': se quitó la asignación o exclusión.'));
  el.querySelectorAll('[data-sq]').forEach(b=>b.onclick=()=>segAccion('segAsignar',{cuenta:b.dataset.sq,ej:''},'Se quitó la asignación de la cuenta '+b.dataset.sq+'.'));
+ reasBind(el);
+}
+/* ===== Etapa 6 · Reasignaciones temporales (vacaciones, incapacidad) =====
+   El administrador elige al ejecutivo que se ausenta, a uno o más reemplazos y las fechas. El tablero reparte sus distribuidores completos, de forma equitativa
+   por casos abiertos (pedidos de faltantes sin Proyectos + garantías), y guarda el reparto para que no cambie mientras dure. */
+const RS={t:'',r:new Set(),i:'',f:'',prev:null,err:''};
+async function reasCalc(){
+ const {t,i,f}=RS,r=[...RS.r];
+ RS.err='';RS.prev=null;
+ if(!t)RS.err='Elige al ejecutivo que se ausenta.';
+ else if(!r.length)RS.err='Elige al menos un reemplazo.';
+ else if(!i||!f)RS.err='Elige la fecha de inicio y la de fin.';
+ else if(i>f)RS.err='La fecha de inicio no puede ser posterior a la de fin.';
+ else if(f<hoyK())RS.err='La fecha de fin ya pasó.';
+ else if(SEG.reas.some(x=>ejIgual(x.t,t)&&x.i<=f&&i<=x.f))RS.err='Ese ejecutivo ya tiene una reasignación que se cruza con esas fechas. Quítala primero.';
+ if(RS.err)return rSegAdm();
+ const [F,G]=await Promise.all([datosFal(),datosGar()]),m=new Map();
+ const hay=(k,d)=>{let s=m.get(k);if(!s){s={k,d,f:new Set(),g:new Set()};m.set(k,s)}return s};
+ if(F)F.L.forEach(x=>{if(x.exc||!x.kc||!ejIgual(x.ag0||'',t)||esProyF(x)||!x.dist||x.dist==='No está en Pending')return;hay(x.kc,x.dist).f.add(x.pedido)});
+ if(G)G.I.forEach(y=>{if(!y.kc||!ejIgual(y.ej0||'',t))return;hay(y.kc,String(y.dist).replace(/^\s*\d+\s*-\s*/,'')).g.add(kSegG(y.id,y.est))});
+ const C=[...m.values()].map(s=>({k:s.k,d:s.d,f:s.f.size,g:s.g.size,n:s.f.size+s.g.size})).sort((x,y)=>y.n-x.n||x.k.localeCompare(y.k,'es',{numeric:true}));
+ const carga=r.map(()=>0);
+ C.forEach(c=>{let j=0;carga.forEach((v,x)=>{if(v<carga[j])j=x});c.to=r[j];carga[j]+=c.n});
+ if(!C.length)RS.err='No encontré distribuidores con casos de '+t+' en las bases cargadas (Faltantes, Garantías y BD-Master). Los distribuidores nuevos se repartirán solos entre los reemplazos.';
+ RS.prev={t,r,i,f,C,carga};
+ rSegAdm();
+}
+function reasHtml(EJ,dis){
+ const hoy=hoyK(),L=EJ.L||[];
+ const sel='<label class="fld"><span>Ejecutivo que se ausenta</span><select id="rs-t"'+dis+'><option value="">Elegir…</option>'+L.map(x=>'<option value="'+esc(x)+'"'+(ejIgual(x,RS.t)?' selected':'')+'>'+esc(x)+'</option>').join('')+'</select></label>';
+ const reem='<div class="fld"><span>Reemplazos (el reparto es equitativo entre los que marques)</span><div class="prm" id="rs-r">'+L.filter(x=>!ejIgual(x,RS.t)).map(x=>'<label class="chk"><input type="checkbox" value="'+esc(x)+'"'+([...RS.r].some(y=>ejIgual(y,x))?' checked':'')+dis+'> '+esc(x)+'</label>').join('')+'</div></div>';
+ const P=RS.prev;
+ const prev=P?'<div class="tw eqt"><table><thead><tr><th>Cuenta</th><th>Distribuidor</th><th class="n">Pedidos</th><th class="n">Garantías</th><th>Pasa a</th></tr></thead><tbody>'
+  +P.C.map(c=>'<tr><td>'+esc(c.k)+'</td><td>'+esc(c.d)+'</td><td class="n">'+c.f+'</td><td class="n">'+c.g+'</td><td><b>'+esc(c.to)+'</b></td></tr>').join('')
+  +'<tr class="tot"><td colspan="2">Casos por reemplazo</td><td colspan="3">'+P.r.map((x,j)=>esc(x)+': <b>'+P.carga[j]+'</b>').join(' · ')+'</td></tr></tbody></table></div>'
+  +'<div class="acts"><button type="button" class="btn" id="rs-save"'+dis+'>Guardar reasignación</button></div>':'';
+ const Ls=SEG.reas.slice().sort((x,y)=>y.i.localeCompare(x.i));
+ return '<h3 class="eqsub">Reasignaciones temporales</h3>'
+  +'<p class="est">Para vacaciones o incapacidades. Entre las dos fechas (inclusive) los distribuidores del ejecutivo pasan completos a los reemplazos: sus faltantes y garantías les aparecen a ellos, cuentan en su avance y el titular no los ve. Al terminar vuelven solos al titular. Un distribuidor nuevo que aparezca durante la ausencia se reparte solo entre los reemplazos.</p>'
+  +(EJ.bd?'':'<p class="est">'+pideCarga('Carga BD-Master en la pestaña Carga','Pídele al administrador que cargue BD-Master')+' para elegir los ejecutivos.</p>')
+  +'<div class="grid eq"><article class="card"><h3>Nueva reasignación</h3>'+sel+reem
+  +'<div class="ffs"><label class="fld"><span>Desde</span><input type="date" id="rs-i" value="'+esc(RS.i)+'" min="'+hoy+'"'+dis+'></label><label class="fld"><span>Hasta (inclusive)</span><input type="date" id="rs-f" value="'+esc(RS.f)+'" min="'+hoy+'"'+dis+'></label></div>'
+  +(RS.err?'<p class="msg err" role="alert">'+esc(RS.err)+'</p>':'')
+  +'<div class="acts"><button type="button" class="btn sec" id="rs-calc"'+dis+'>Calcular reparto</button></div></article></div>'
+  +prev
+  +(Ls.length?'<div class="tw eqt"><table><thead><tr><th>Ejecutivo que se ausenta</th><th>Reemplazos</th><th>Desde</th><th>Hasta</th><th>Estado</th><th class="n">Cuentas</th><th>Creada por</th><th></th></tr></thead><tbody>'
+   +Ls.map(x=>'<tr><td><b>'+esc(x.t)+'</b></td><td>'+esc(x.r.join(', '))+'</td><td>'+fd(x.i)+'</td><td>'+fd(x.f)+'</td><td>'+reasEstado(x,hoy)+'</td><td class="n">'+Object.keys(x.m).length+'</td><td>'+esc(x.u)+'</td><td><button type="button" class="btn sec sm dang" data-rq="'+esc(x.id)+'"'+dis+'>Quitar</button></td></tr>').join('')
+   +'</tbody></table></div>':'<p class="est">No hay reasignaciones.</p>');
+}
+function reasBind(el){
+ const t=el.querySelector('#rs-t'),i=el.querySelector('#rs-i'),f=el.querySelector('#rs-f'),rr=el.querySelector('#rs-r');
+ if(!t)return;
+ const lee=()=>{RS.t=t.value;RS.i=i.value;RS.f=f.value;RS.prev=null;RS.err=''};
+ t.onchange=()=>{lee();RS.r=new Set([...RS.r].filter(x=>!ejIgual(x,RS.t)));rSegAdm()};
+ i.onchange=()=>{lee();rSegAdm()};f.onchange=()=>{lee();rSegAdm()};
+ rr.onchange=()=>{RS.r=new Set([...rr.querySelectorAll('input:checked')].map(x=>x.value));RS.prev=null;RS.err='';rSegAdm()};
+ el.querySelector('#rs-calc').onclick=()=>{RS.t=t.value;RS.i=i.value;RS.f=f.value;RS.r=new Set([...rr.querySelectorAll('input:checked')].map(x=>x.value));reasCalc()};
+ const sv=el.querySelector('#rs-save');
+ if(sv)sv.onclick=async()=>{
+  const P=RS.prev;if(!P)return;const m={};P.C.forEach(c=>{m[c.k]=c.to});
+  await segAccion('segReasig',{accion:'crear',t:P.t,r:P.r,i:P.i,f:P.f,m},'Reasignación guardada: '+P.t+' → '+P.r.join(', ')+' ('+fd(P.i)+' a '+fd(P.f)+').');
+  if(SADM.msg&&SADM.msg[0]==='ok'){RS.t='';RS.r=new Set();RS.i='';RS.f='';RS.prev=null;RS.err='';rSegAdm()}
+ };
+ el.querySelectorAll('[data-rq]').forEach(b=>b.onclick=()=>segAccion('segReasig',{accion:'quitar',id:b.dataset.rq},'Reasignación quitada: los distribuidores vuelven a su ejecutivo.'));
 }
 
 /* ===== Etapa 5 · Cumplimiento completo =====
