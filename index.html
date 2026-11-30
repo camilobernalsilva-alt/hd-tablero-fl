@@ -394,7 +394,7 @@ tr.seg.rojo td{color:var(--rd)}tr.seg.nuevo td{color:var(--am)}
 .btn.sgb{min-height:38px}
 @media(max-width:700px){tr.seg td.sg>div{max-width:calc(100vw - 56px)}}
 /* Garantías: columnas de ancho fijo, el distribuidor toma el espacio sobrante y todas las filas miden igual */
-table.pv.gar{table-layout:fixed;width:100%;min-width:1164px}
+table.pv.gar{table-layout:fixed;width:100%;min-width:1216px}
 table.pv.gar td,table.pv.gar th{overflow:hidden;text-overflow:ellipsis}
 table.pv.gar th{white-space:normal;line-height:1.2;vertical-align:middle}
 table.pv.gar td:nth-child(3){min-width:0;white-space:nowrap}
@@ -1878,7 +1878,8 @@ async function datosGar(){
  g.rows.forEach(r=>{ids.add(nrm(r[iI]));if(iPd>=0)peds.add(nrm(r[iPd]))});
  const mGu=guiasPorClave(gu,ids,peds,aviso);
  /* Si la garantía no está en Guías de despachos se busca en DRIVE CAC & ALMACEN (columna B): si está, ya salió y queda «Despachada» */
- if(dr&&dr.rows){const dd=new Set(dr.rows.map(r=>nrm(r[1])));ids.forEach(k=>{if(!mGu.g.has(k)&&dd.has(k))mGu.g.set(k,GU_DESP)})}
+ if(dr&&dr.rows){const dd=new Map();dr.rows.forEach(r=>{const k=nrm(r[1]),f=fDes(r[0]);if(!k)return;const a=dd.get(k);if(a===undefined||!/^\d{4}-\d\d-\d\d$/.test(a)||(/^\d{4}-\d\d-\d\d$/.test(f)&&f>=a))dd.set(k,f)});   /* fecha más nueva de la columna A */
+  ids.forEach(k=>{if(!mGu.g.has(k)&&dd.has(k)){const f=dd.get(k);mGu.g.set(k,GU_DESP+(f?' '+fd(f):''))}})}
  /* Días en estado: días hábiles desde FechaEstado hasta el día de carga de la base */
  const ref=new Date(g.cargado).toLocaleDateString('en-CA');
  const I=[];
@@ -2010,7 +2011,7 @@ async function rGar(){
   +'<label>Seguimiento <select id="g-sg"><option value="">Todos</option>'+SG_OP.map(v=>'<option>'+esc(v)+'</option>').join('')+'</select></label>'
   +'</div><div id="g-t"></div>';
  const defs=[{n:'Ejecutivo',f:x=>x.ej},{n:'Comercial-Zona',f:x=>x.ge},{n:'Negocio',f:x=>x.neg},{n:'Definición',f:x=>x.def},{n:'Estado',f:x=>x.est},
-  {n:'Distribuidor',f:x=>x.dist},{n:'Días en estado',f:x=>x.dias,num:true},{n:'Tipo de cortina',f:x=>x.lin},{n:'Guía de despacho',f:x=>x.gu===GU_DESP?'Despachada (CAC/Almacén)':x.gu?'Con guía':'Sin guía'}].map(d=>({...d,uk:x=>x.id}));
+  {n:'Distribuidor',f:x=>x.dist},{n:'Días en estado',f:x=>x.dias,num:true},{n:'Tipo de cortina',f:x=>x.lin},{n:'Guía de despacho',f:x=>String(x.gu).startsWith(GU_DESP)?'Despachada (CAC/Almacén)':x.gu?'Con guía':'Sin guía'}].map(d=>({...d,uk:x=>x.id}));
  /* Los filtros actúan sobre los ítems (como los segmentadores) y los conteos son garantías */
  let pasa=()=>true,ult=[];
  /* Filtro avanzado: color del resaltado y días en estado con >, >=, <, <=, = o entre */
@@ -2042,7 +2043,7 @@ async function rGar(){
   $('#g-ng').textContent=new Set(R.map(x=>x.id)).size.toLocaleString('es-CO');$('#g-ni').textContent=NI.toLocaleString('es-CO');
   $('#g-nd').textContent=new Set(R.map(x=>x.dist)).size.toLocaleString('es-CO');$('#g-nm').textContent=R.filter(x=>x.al==='Fuera de tiempo').length.toLocaleString('es-CO');$('#g-fk').classList.toggle('on',AV.col==='n');$('#g-col').value=AV.col;
   if(!R.length){$('#g-t').innerHTML=vacio('Ninguna garantía coincide con los filtros.');return}
-  let t='<div class="tw"><table class="pv gar"><colgroup><col style="width:32px"><col style="width:100px"><col style="width:88px"><col><col style="width:140px"><col style="width:100px"><col style="width:130px"><col style="width:80px"><col style="width:124px"><col style="width:100px"><col style="width:128px"></colgroup><thead><tr><th><span class="sr">Gestionada</span></th><th>Nro</th><th>Pedido</th><th>Distribuidor</th><th>Ejecutivo</th><th>Definición</th><th>Estado</th><th class="n">Días en estado</th><th>Guía despacho</th><th class="n">Ítems reclamados</th><th>Seguimiento</th></tr></thead><tbody>'
+  let t='<div class="tw"><table class="pv gar"><colgroup><col style="width:32px"><col style="width:100px"><col style="width:88px"><col><col style="width:140px"><col style="width:100px"><col style="width:130px"><col style="width:80px"><col style="width:176px"><col style="width:100px"><col style="width:128px"></colgroup><thead><tr><th><span class="sr">Gestionada</span></th><th>Nro</th><th>Pedido</th><th>Distribuidor</th><th>Ejecutivo</th><th>Definición</th><th>Estado</th><th class="n">Días en estado</th><th>Guía despacho</th><th class="n">Ítems reclamados</th><th>Seguimiento</th></tr></thead><tbody>'
    +'<tr class="tot"><td></td><td colspan="8">Total general · '+R.length.toLocaleString('es-CO')+' filas</td><td class="n">'+NI.toLocaleString('es-CO')+'</td><td></td></tr>';
   R.forEach((x,i)=>{
    t+='<tr'+(x.sg&&x.sg.s==='Seguimiento hoy'?' class="segb"':'')+'>'+celdaCb(x,i)+'<td><button class="tg" data-i="'+i+'" aria-expanded="false" aria-label="Ver ítems de la garantía '+esc(x.id)+'">⊞</button> '+esc(x.id)+'</td><td>'+esc(x.ped)+'</td><td class="dn" title="'+esc(x.dist)+'">'+esc(x.dist)+'</td><td class="agt" title="'+esc(x.ej)+'">'+esc(x.ej)+'</td><td>'+esc(x.def)+'</td><td>'+esc(x.est)+'</td><td class="n'+(x.al==='Fuera de tiempo'?' dm':'')+'">'+esc(x.dias)+'</td><td class="gug" title="'+esc(x.gu)+'">'+esc(x.gu)+'</td><td class="n">'+x.n+'</td>'+celdaSg(x,i)+'</tr>';
