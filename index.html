@@ -540,6 +540,10 @@ article.drop{outline:3px dashed var(--or);outline-offset:-3px}
 .chips.dk .kq:hover{border-color:var(--or)}
 .chips.dk .kq.on{border-color:var(--or);background:var(--o20);box-shadow:inset 0 -3px 0 var(--or)}
 .chips.dk .kq.r b{color:var(--rd)}.chips.dk .kq.o b{color:var(--ac)}
+.chips.gk .kq{font:inherit;font-size:13px;line-height:1.2;text-align:left;cursor:pointer;background:var(--sf2);border:1px solid var(--or);color:var(--mut);padding:12px 16px;display:flex;flex-direction:column-reverse;justify-content:flex-end;border-radius:0}
+.chips.gk .kq b{color:var(--ac)}.chips.gk .kq::after{content:'Filtrar';order:-1;font-size:11px;color:#B94700;margin-top:2px}
+.chips.gk .kq.on::after{content:'Quitar filtro'}.chips.gk .kq:hover{border-color:var(--ink)}
+.chips.gk .kq.on{background:var(--o20);box-shadow:inset 0 -3px 0 var(--or)}
 .mono{font-variant-numeric:tabular-nums;letter-spacing:.02em}
 .fts{margin:6px 0 6px 18px;padding:0}.fts li{margin:2px 0}.fts .r{color:var(--rd)}
 .vsw{display:inline-flex;border:1.5px solid var(--ink);margin-left:auto}
@@ -1991,7 +1995,7 @@ async function rGar(){
  const el=$('#gar'),D=await datosGar();
  if(!D){el.innerHTML=sinDatos('Garantías','Cárgalos en la pestaña Carga.');return}
  const{g,I,faltan,aviso}=D;
- el.innerHTML='<h2 class="tt">Garantías y reparaciones</h2><div class="chips"><span><b id="g-ng"></b>garantías y reparaciones</span><span><b id="g-ni"></b>ítems reclamados</span><span><b id="g-nd"></b>distribuidores</span><span class="o"><b id="g-nm"></b>fuera de tiempo</span></div>'
+ el.innerHTML='<h2 class="tt">Garantías y reparaciones</h2><div class="chips gk"><span><b id="g-ng"></b>garantías y reparaciones</span><span><b id="g-ni"></b>ítems reclamados</span><span><b id="g-nd"></b>distribuidores</span><button type="button" class="kq o" id="g-fk" title="Ver solo lo que está fuera de tiempo"><b id="g-nm"></b>fuera de tiempo</button></div>'
   +'<div class="segk" id="g-sk" role="group" aria-label="Seguimiento"></div><p class="msg" id="g-sm" hidden></p>'
   +'<details class="nota"><summary>ⓘ Cómo se calcula</summary><p class="est">Una fila por garantía y pedido. Ordenada de más a menos días en estado. Días en estado: días hábiles (sin sábados, domingos ni festivos de Colombia) desde el último cambio de estado hasta el día de carga de la base ('+fd(new Date(g.cargado).toLocaleDateString('en-CA'))+'). En naranja: Transferida con 2 o más días hábiles, Enviar accesorios con 4 o más, En planta y Atender en obra con 5 o más, y Respuesta Cliente con más de 30. Nro de ítems reclamados: cuántos ítems del pedido se reclaman en la garantía. Haz clic en ⊞ para verlos con su ítem del pedido (columna itemPed). Seguimiento: marca la casilla cuando gestiones el caso y elige la fecha de seguimiento (se propone el siguiente día hábil); ese día la fila titila hasta que la vuelvas a gestionar o cambie de estado. Plazos en días hábiles desde el cambio de estado: Transferida, Confirmar con el cliente, Reclamación no aceptada y Entrega a Despacho sin guía 2; Aprobada 3; Enviar accesorios 4; En planta y Atender en obra 5; Respuesta Cliente 30. Rezago inicial: lo que ya estaba vencido el '+fd(SEG_INI)+'; no cuenta en las vencidas del día y sale al gestionarlo o al cambiar de estado. Fuente: '+esc(g.archivo)+'.'
   +(faltan.length?' Faltan por cargar: '+faltan.join(', ')+'.':'')+'</p></details>'+(aviso.length?'<p class="msg err">'+aviso.map(esc).join('<br>')+'</p>':'')
@@ -2033,7 +2037,7 @@ async function rGar(){
   ult=R;
   const NI=R.reduce((s,x)=>s+x.n,0);
   $('#g-ng').textContent=new Set(R.map(x=>x.id)).size.toLocaleString('es-CO');$('#g-ni').textContent=NI.toLocaleString('es-CO');
-  $('#g-nd').textContent=new Set(R.map(x=>x.dist)).size.toLocaleString('es-CO');$('#g-nm').textContent=R.filter(x=>x.al==='Fuera de tiempo').length.toLocaleString('es-CO');
+  $('#g-nd').textContent=new Set(R.map(x=>x.dist)).size.toLocaleString('es-CO');$('#g-nm').textContent=R.filter(x=>x.al==='Fuera de tiempo').length.toLocaleString('es-CO');$('#g-fk').classList.toggle('on',AV.col==='n');$('#g-col').value=AV.col;
   if(!R.length){$('#g-t').innerHTML=vacio('Ninguna garantía coincide con los filtros.');return}
   let t='<div class="tw"><table class="pv gar"><colgroup><col style="width:32px"><col style="width:100px"><col style="width:88px"><col><col style="width:140px"><col style="width:100px"><col style="width:130px"><col style="width:80px"><col style="width:124px"><col style="width:100px"><col style="width:128px"></colgroup><thead><tr><th><span class="sr">Gestionada</span></th><th>Nro</th><th>Pedido</th><th>Distribuidor</th><th>Ejecutivo</th><th>Definición</th><th>Estado</th><th class="n">Días en estado</th><th>Guía despacho</th><th class="n">Ítems reclamados</th><th>Seguimiento</th></tr></thead><tbody>'
    +'<tr class="tot"><td></td><td colspan="8">Total general · '+R.length.toLocaleString('es-CO')+' filas</td><td class="n">'+NI.toLocaleString('es-CO')+'</td><td></td></tr>';
@@ -2099,6 +2103,7 @@ async function rGar(){
  const sync=()=>{const bt=AV.op==='bt';$('#g-n2').hidden=!bt;$('#g-y').hidden=!bt;$('#g-n1').disabled=!AV.op;$('#g-n1').placeholder=bt?'desde':'días'};
  $('#g-col').value=AV.col;$('#g-op').value=AV.op;$('#g-n1').value=AV.n1;$('#g-n2').value=AV.n2;sync();
  $('#g-col').onchange=()=>{AV.col=$('#g-col').value;pintar()};
+ $('#g-fk').onclick=()=>{AV.col=AV.col==='n'?'':'n';pintar()};
  $('#g-op').onchange=()=>{AV.op=$('#g-op').value;sync();if(AV.op&&AV.n1==='')$('#g-n1').focus();pintar()};
  $('#g-n1').oninput=()=>{AV.n1=$('#g-n1').value.trim();pintar()};
  $('#g-n2').oninput=()=>{AV.n2=$('#g-n2').value.trim();pintar()};
