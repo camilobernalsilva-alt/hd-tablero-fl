@@ -1868,7 +1868,7 @@ const dkL=d=>new Date(d.getTime()+12e4).toLocaleDateString('en-CA');
 async function datosGar(){
  const g=await get('garantias');
  if(!g)return null;
- const [pe,ms,gu]=await Promise.all([get('pending'),get('master'),get('guias')]);
+ const [pe,ms,gu,dr]=await Promise.all([get('pending'),get('master'),get('guias'),get('drive')]);
  const ix=n=>g.cab.indexOf(n),v=(r,n)=>{const i=ix(n);return i<0?'':r[i]};
  const zon=new Map(SEED.zonas.map(x=>[String(x[0]).trim(),x[1]]));
  /* Ejecutivo y gerente por código de distribuidor */
@@ -1877,6 +1877,8 @@ async function datosGar(){
  const ids=new Set(),peds=new Set(),iI=ix('idGarantia'),iPd=ix('pedido');
  g.rows.forEach(r=>{ids.add(nrm(r[iI]));if(iPd>=0)peds.add(nrm(r[iPd]))});
  const mGu=guiasPorClave(gu,ids,peds,aviso);
+ /* Si la garantía no está en Guías de despachos se busca en DRIVE CAC & ALMACEN (columna B): si está, ya salió y queda «Despachada» */
+ if(dr&&dr.rows){const dd=new Set(dr.rows.map(r=>nrm(r[1])));ids.forEach(k=>{if(!mGu.g.has(k)&&dd.has(k))mGu.g.set(k,GU_DESP)})}
  /* Días en estado: días hábiles desde FechaEstado hasta el día de carga de la base */
  const ref=new Date(g.cargado).toLocaleDateString('en-CA');
  const I=[];
@@ -1919,6 +1921,7 @@ function ejecutivos(ms,pe,zon,eje,aviso){
  }
 }
 /* Guía de despacho: el Nro Garantía se busca en la columna AC o AD del archivo de guías y la guía es la columna AU */
+const GU_DESP='Despachada';
 function guiasPorClave(gu,ids,peds,aviso){
  const m={g:new Map(),p:new Map()};if(!gu)return m;
  const AC=28,AD=29,AU=46;
@@ -2007,7 +2010,7 @@ async function rGar(){
   +'<label>Seguimiento <select id="g-sg"><option value="">Todos</option>'+SG_OP.map(v=>'<option>'+esc(v)+'</option>').join('')+'</select></label>'
   +'</div><div id="g-t"></div>';
  const defs=[{n:'Ejecutivo',f:x=>x.ej},{n:'Comercial-Zona',f:x=>x.ge},{n:'Negocio',f:x=>x.neg},{n:'Definición',f:x=>x.def},{n:'Estado',f:x=>x.est},
-  {n:'Distribuidor',f:x=>x.dist},{n:'Días en estado',f:x=>x.dias,num:true},{n:'Tipo de cortina',f:x=>x.lin},{n:'Guía de despacho',f:x=>x.gu?'Con guía':'Sin guía'}].map(d=>({...d,uk:x=>x.id}));
+  {n:'Distribuidor',f:x=>x.dist},{n:'Días en estado',f:x=>x.dias,num:true},{n:'Tipo de cortina',f:x=>x.lin},{n:'Guía de despacho',f:x=>x.gu===GU_DESP?'Despachada (CAC/Almacén)':x.gu?'Con guía':'Sin guía'}].map(d=>({...d,uk:x=>x.id}));
  /* Los filtros actúan sobre los ítems (como los segmentadores) y los conteos son garantías */
  let pasa=()=>true,ult=[];
  /* Filtro avanzado: color del resaltado y días en estado con >, >=, <, <=, = o entre */
