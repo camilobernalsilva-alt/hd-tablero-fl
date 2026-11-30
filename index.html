@@ -585,6 +585,7 @@ article.drop{outline:3px dashed var(--or);outline-offset:-3px}
 .btn.qf{background:var(--mut);color:#fff;border:0;white-space:nowrap}
 .btn.qf:hover{background:var(--ink);color:#fff}
 .prm{display:flex;flex-direction:column;gap:2px;font-size:13px;white-space:nowrap}
+.rsj{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:4px 16px;margin:4px 0 8px}.rsj label{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:400;color:var(--ink);padding:4px 0;cursor:pointer}.rsj input{width:18px;min-height:0;height:18px;margin:0;flex:none}.rsj span{flex:1}.rsj i{font-style:normal;color:var(--mut);font-size:13px}
 .prm .chk{display:flex;align-items:center;gap:6px}
 .ejin{font:inherit;font-size:13px;padding:6px 8px;min-height:34px;border:1px solid var(--ln);border-radius:0;min-width:190px;background:#fff}
 .ejin:disabled{background:#F3F4F5;color:var(--mut)}
@@ -2574,9 +2575,10 @@ const SEG={asig:new Map(),ped:new Map(),fam:['Proyectos'],srv:false,reas:[]};
 /* Etapa 6 · Reasignación temporal: entre Inicio y Fin (inclusive) los distribuidores del titular pasan al reemplazo que dice el reparto guardado;
    una cuenta que no estaba en el reparto (distribuidor nuevo) va a un reemplazo fijo según su código. EJK y EJ0 quedan con la cuenta y el ejecutivo original de la última consulta. */
 let EJK='',EJ0='';
+let REASOFF=0;
 function ejTemp(ej,k,dia){
  EJ0=ej;EJK=k||'';
- if(!k||!SEG.reas.length||!ejReal(ej))return ej;
+ if(!k||REASOFF||!SEG.reas.length||!ejReal(ej))return ej;
  const d=dia||hoyK();
  for(const R of SEG.reas)if(R.i<=d&&d<=R.f&&R.r.length&&ejIgual(R.t,ej)){const m=R.m[k];if(m)return m;let h=0;for(const c of k)h+=c.charCodeAt(0);return R.r[h%R.r.length]}
  return ej;
@@ -2824,7 +2826,7 @@ function sesionPerdida(msg){
  clearInterval(SY.pollT);AU.token='';auKeep();SY.st='local';
  mostrarGate('login',msg||'Tu sesión terminó. Ingresa de nuevo.');
 }
-async function cerrarSesion(){try{sessionStorage.removeItem('mrIni_'+AU.email)}catch(e){}if(typeof mrQuitar==='function'){mrQuitar();MR.u=''}
+async function cerrarSesion(){RSP=null;try{sessionStorage.removeItem('mrIni_'+AU.email)}catch(e){}if(typeof mrQuitar==='function'){mrQuitar();MR.u=''}
  try{if(AU.token&&dirtyG().size)await syCiclo(true)}catch(e){}
  try{if(AU.token)await postSrv({op:'logout',token:AU.token})}catch(e){}
  clearInterval(SY.pollT);
@@ -2964,7 +2966,7 @@ async function rEquipo(){
  +(dias?'<tr><td>Inventarios (historial)</td><td colspan="5">'+dias+(dias===1?' día guardado':' días guardados')+'</td></tr>':'')
  +'</tbody></table></div><div id="adm"></div>';
  enlazarEquipo();
- if(AU.admin){ADM.ejs=null;rAdm()}   /* la lista de ejecutivos se relee de BD-Master cada vez que se abre Perfil */
+ if(AU.admin){ADM.ejs=null;RSP=null;rAdm()}   /* la lista de ejecutivos se relee de BD-Master cada vez que se abre Perfil */
 }
 function enlazarEquipo(){
  const g0=id=>document.getElementById(id),nada={},g=id=>g0(id)||nada;
@@ -3070,6 +3072,7 @@ async function segAccion(op,extra,okTxt){
 }
 async function rSegAdm(){
  const el0=document.getElementById('segadm');if(!el0||!AU.admin)return;
+ if(!RSP||!RSP.ok)RSP=await reasPend();
  const [EJ,SR,pe,msA,DF]=await Promise.all([ADM.ejs&&!ADM.ejs.cargando?ADM.ejs:listaEjecutivos(),sinResponsable(),get('pending'),get('master'),datosFal()]);
  const el=document.getElementById('segadm');if(!el)return;
  /* Familias financieras: las que trae Pending en DCanalFinanciera (el filtro "Familia Financiera" de Faltantes) más las ya elegidas */
@@ -3145,6 +3148,14 @@ async function rSegAdm(){
    El administrador elige al ejecutivo que se ausenta, a uno o más reemplazos y las fechas. El tablero reparte sus distribuidores completos, de forma equitativa
    por casos abiertos (pedidos de faltantes sin Proyectos + garantías), y guarda el reparto para que no cambie mientras dure. */
 const RS={t:'',r:new Set(),i:'',f:'',prev:null,err:''};
+let RSP=null;
+/* Ejecutivos que aparecen en Pending (con su número de ítems): solo ellos pueden ausentarse o reemplazar */
+async function reasPend(){
+ REASOFF++;let D;try{D=await datosPending()}finally{REASOFF--}   /* el ejecutivo original, sin reasignaciones vigentes */
+ if(!D)return{ok:false,L:[]};
+ const m=new Map();D.L.forEach(x=>{const e=String(x.ag||'').trim();if(!e||e===SIN_RESP||/^(vac[ií]o en bd|no est[aá] en bd)/i.test(e))return;m.set(e,(m.get(e)||0)+1)});
+ return{ok:true,L:[...m].map(([n,c])=>({n,c})).sort((a,b)=>a.n.localeCompare(b.n,'es'))};
+}
 async function reasCalc(){
  const {t,i,f}=RS,r=[...RS.r];
  RS.err='';RS.prev=null;
@@ -3167,9 +3178,9 @@ async function reasCalc(){
  rSegAdm();
 }
 function reasHtml(EJ,dis){
- const hoy=hoyK(),L=EJ.L||[];
- const sel='<label class="fld"><span>Ejecutivo que se ausenta</span><select id="rs-t"'+dis+'><option value="">Elegir…</option>'+L.map(x=>'<option value="'+esc(x)+'"'+(ejIgual(x,RS.t)?' selected':'')+'>'+esc(x)+'</option>').join('')+'</select></label>';
- const reem='<div class="fld"><span>Reemplazos (el reparto es equitativo entre los que marques)</span><div class="prm" id="rs-r">'+L.filter(x=>!ejIgual(x,RS.t)).map(x=>'<label class="chk"><input type="checkbox" value="'+esc(x)+'"'+([...RS.r].some(y=>ejIgual(y,x))?' checked':'')+dis+'> '+esc(x)+'</label>').join('')+'</div></div>';
+ const hoy=hoyK(),PL=(RSP&&RSP.L)||[],L=PL.map(x=>x.n),cn=new Map(PL.map(x=>[x.n,x.c]));
+ const sel='<label class="fld"><span>Ejecutivo que se ausenta</span><select id="rs-t"'+dis+'><option value="">Elegir…</option>'+L.map(x=>'<option value="'+esc(x)+'"'+(ejIgual(x,RS.t)?' selected':'')+'>'+esc(x)+' ('+cn.get(x)+')</option>').join('')+'</select></label>';
+ const reem='<div class="fld"><span>Reemplazos (el reparto es equitativo entre los que marques)</span><div class="rsj" id="rs-r">'+L.filter(x=>!ejIgual(x,RS.t)).map(x=>'<label><input type="checkbox" value="'+esc(x)+'"'+([...RS.r].some(y=>ejIgual(y,x))?' checked':'')+dis+'><span>'+esc(x)+'</span><i>'+cn.get(x)+'</i></label>').join('')+'</div></div>';
  const P=RS.prev;
  const prev=P?'<div class="tw eqt"><table><thead><tr><th>Cuenta</th><th>Distribuidor</th><th class="n">Pedidos</th><th class="n">Garantías</th><th>Pasa a</th></tr></thead><tbody>'
   +P.C.map(c=>'<tr><td>'+esc(c.k)+'</td><td>'+esc(c.d)+'</td><td class="n">'+c.f+'</td><td class="n">'+c.g+'</td><td><b>'+esc(c.to)+'</b></td></tr>').join('')
@@ -3178,7 +3189,7 @@ function reasHtml(EJ,dis){
  const Ls=SEG.reas.slice().sort((x,y)=>y.i.localeCompare(x.i));
  return '<h3 class="eqsub">Reasignaciones temporales</h3>'
   +'<p class="est">Para vacaciones o incapacidades. Entre las dos fechas (inclusive) los distribuidores del ejecutivo pasan completos a los reemplazos: sus faltantes y garantías les aparecen a ellos, cuentan en su avance y el titular no los ve. Al terminar vuelven solos al titular. Un distribuidor nuevo que aparezca durante la ausencia se reparte solo entre los reemplazos.</p>'
-  +(EJ.bd?'':'<p class="est">'+pideCarga('Carga BD-Master en la pestaña Carga','Pídele al administrador que cargue BD-Master')+' para elegir los ejecutivos.</p>')
+  +(RSP&&RSP.ok?'<p class="est">Ejecutivos de Pending, con su número de ítems.</p>':'<p class="est">'+pideCarga('Carga Pending en la pestaña Carga','Pídele al administrador que cargue Pending')+' para elegir los ejecutivos.</p>')
   +'<div class="grid eq"><article class="card"><h3>Nueva reasignación</h3>'+sel+reem
   +'<div class="ffs"><label class="fld"><span>Desde</span><input type="date" id="rs-i" value="'+esc(RS.i)+'" min="'+hoy+'"'+dis+'></label><label class="fld"><span>Hasta (inclusive)</span><input type="date" id="rs-f" value="'+esc(RS.f)+'" min="'+hoy+'"'+dis+'></label></div>'
   +(RS.err?'<p class="msg err" role="alert">'+esc(RS.err)+'</p>':'')
@@ -3200,7 +3211,7 @@ function reasBind(el){
  if(sv)sv.onclick=async()=>{
   const P=RS.prev;if(!P)return;const m={};P.C.forEach(c=>{m[c.k]=c.to});
   await segAccion('segReasig',{accion:'crear',t:P.t,r:P.r,i:P.i,f:P.f,m},'Reasignación guardada: '+P.t+' → '+P.r.join(', ')+' ('+fd(P.i)+' a '+fd(P.f)+').');
-  if(SADM.msg&&SADM.msg[0]==='ok'){RS.t='';RS.r=new Set();RS.i='';RS.f='';RS.prev=null;RS.err='';rSegAdm()}
+  if(SADM.msg&&SADM.msg[0]==='ok'){RSP=null;RS.t='';RS.r=new Set();RS.i='';RS.f='';RS.prev=null;RS.err='';rSegAdm()}
  };
  el.querySelectorAll('[data-rq]').forEach(b=>b.onclick=()=>segAccion('segReasig',{accion:'quitar',id:b.dataset.rq},'Reasignación quitada: los distribuidores vuelven a su ejecutivo.'));
 }
