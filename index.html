@@ -1341,9 +1341,15 @@ const firmaPed=p=>{const o={};p.lineas.forEach(l=>{o[l.k]=l.f.t});return o};
 const histF=ped=>(HG.f&&HG.f.get(ped))||[];
 const ultRepF=ped=>{const H=histF(ped);for(let i=H.length-1;i>=0;i--)if(H[i].acc==='Reportado')return H[i];return null};
 const diaL=t=>new Date(t).toLocaleDateString('en-CA');
+/* Un reporte sigue vigente hasta que salga un componente nuevo o cambie una fecha (o se desmarque a mano): no hay que repetirlo cada día */
+const RECD=10;   /* días sin novedad tras los que el equipo recibe un recordatorio (el pedido sigue reportado) */
+const diasF=(t,hoy)=>Math.round((new Date(hoy+'T12:00:00')-new Date(diaL(t)+'T12:00:00'))/864e5);
 const estPedF=(p,hoy)=>{const H=histF(p.ped),l=H[H.length-1];
- if(!l||l.acc!=='Reportado'||diaL(l.t)!==hoy)return'pend';
- const f=firmaPed(p);for(const k in f)if(l.arts[k]!==f[k])return'cambio';return'rep'};
+ if(!l||l.acc!=='Reportado')return'pend';
+ const f=firmaPed(p),a=l.arts||{};let cam=false;
+ for(const k in f){if(!(k in a))return'nuevo';if(a[k]!==f[k])cam=true}
+ return cam?'cambio':'rep'};
+const recorF=(ped,hoy)=>{const l=ultRepF(ped);return l?diasF(l.t,hoy)>=RECD:false};
 /* Datos de Faltantes (hoja Base + Accesorios cruzados con Pending y BD-Master); los usa la consulta y el panel Mi resumen */
 async function datosFal(){
  const c=await get('faltantes'),p=await get('faltantes_prev'),pe=await get('pending');
@@ -1470,7 +1476,7 @@ async function rFaltantes(){
    +'</details>';
  }
  el.innerHTML='<h2 class="tt">Análisis de faltantes</h2><div class="chips fq" id="f-ch"><span data-fq="" title="Ver todos"><b id="f-np"></b>pedidos</span><span data-fq="" title="Ver todos"><b id="f-nf"></b>faltantes</span><span data-fq="" title="Ver todos"><b id="f-nk"></b>consumo total</span><span data-fq="" title="Ver todos"><b id="f-nv"></b>valor</span>'
-  +'<span data-fq="repinte" title="Filtrar los artículos en repinte de material"><b id="f-nrp"></b>en repinte</span><span class="a" data-fq="sinrep" title="Filtrar los pedidos sin reportar hoy"><b id="f-nsr">…</b>sin reportar hoy</span><span data-fq="rep" title="Filtrar los pedidos reportados hoy"><b id="f-nrh">…</b>reportados hoy</span>'
+  +'<span data-fq="repinte" title="Filtrar los artículos en repinte de material"><b id="f-nrp"></b>en repinte</span><span class="a" data-fq="sinrep" title="Filtrar los pedidos que faltan por reportar (nuevos, con fecha cambiada o nunca reportados)"><b id="f-nsr">…</b>sin reportar</span><span data-fq="rep" title="Filtrar los pedidos ya reportados que no han tenido novedad"><b id="f-nrh">…</b>ya reportados</span><span class="a" data-fq="recor" title="Reportados hace 10 días o más sin novedad: recordar al distribuidor"><b id="f-nre">…</b>recordatorio</span>'
   +(p?'<span class="r" data-fq="cambio" title="Filtrar los que cambiaron de fecha"><b id="f-nc"></b>cambiaron de fecha</span><span class="r" data-fq="ettes" title="Filtrar los ETTES que cambiaron"><b id="f-ne"></b>ETTES cambiaron</span><span class="a" data-fq="nuevo" title="Filtrar los nuevos"><b id="f-nn"></b>nuevos</span><span><b>'+SL.length+'</b>salieron'+(pe?' · $ '+Math.round(SLV).toLocaleString('es-CO'):'')+'</span>':'')
   +'</div><details class="nota"><summary>ⓘ Cómo se calcula</summary><p class="est">'+'Archivo de hoy: '+esc(c.archivo)+' (cargado el '+esc(new Date(c.cargado).toLocaleString('es-CO'))+'). '+(p?'Comparado contra '+esc(p.archivo)+'. “HOY” se toma como la fecha del reporte ('+fd(refC)+'). ':'No hay carga anterior. '+pideCarga('En la pestaña Carga puedes subir una con “Cargar como día anterior”. ','Pídele al administrador que cargue la del día anterior para comparar. '))
   +'El valor sale de Pending, cruzando por OP, y se cuenta una sola vez por OP aunque le falten varios componentes (en la grilla, las filas repetidas dicen “misma OP”). Se excluyen las OP que en Pending están en otro estado agrupado (por ejemplo, Cartera), para cuadrar con Análisis Pending; quedan en el cuadre y en la hoja “Excluidos” al exportar. En los faltantes ETTES, la fecha de llegada de la hoja ETTES se copia también en Responsable y Observaciones (“'+SIN_FECHA+'” si no tiene).'+(c.ettes?'':' Este archivo se cargó sin la hoja ETTES: '+pideCarga('vuelve a cargarlo en la pestaña Carga.','pídele al administrador que lo vuelva a cargar.'))+(pe?'':' '+pideCarga('Carga Pending','Pídele al administrador que cargue Pending')+' para ver ejecutivo, zona, días, marca, familias y valor.')+'</p></details>'+slHtml
@@ -1517,15 +1523,15 @@ async function rFaltantes(){
  const SELF=FQ.fSel||(FQ.fSel=new Set());   /* pedidos marcados para "Copiar reporte" (empiezan sin marcar) */
  let REPPED=new Set();   /* pedidos que pueden ir en un reporte (no Proyectos, con distribuidor) */
  /* Filtros rápidos de las tarjetas de arriba */
- const pendHoyF=new Map();
+ const pendHoyF=new Map(),recHoyF=new Set();
  const filtroRapido=R0=>{
   const hoy=hoyK(),G=new Map();R0.forEach(x=>{let a=G.get(x.pedido);if(!a){a=[];G.set(x.pedido,a)}a.push(x)});
-  pendHoyF.clear();let nsr=0,nrh=0;
-  G.forEach((A,ped)=>{if(!verF(A[0].ag))return;const e=estPedF({ped,lineas:lineasRep(A)},hoy);pendHoyF.set(ped,e);if(e==='rep')nrh++;else nsr++});
-  const a=$('#f-nsr'),b=$('#f-nrh');if(a)a.textContent=HG.ok?nsr.toLocaleString('es-CO'):'…';if(b)b.textContent=HG.ok?nrh.toLocaleString('es-CO'):'…';
+  pendHoyF.clear();recHoyF.clear();let nsr=0,nrh=0,nre=0;
+  G.forEach((A,ped)=>{if(!verF(A[0].ag))return;const e=estPedF({ped,lineas:lineasRep(A)},hoy);pendHoyF.set(ped,e);if(e==='rep'){nrh++;if(recorF(ped,hoy)){recHoyF.add(ped);nre++}}else nsr++});
+  const a=$('#f-nsr'),b=$('#f-nrh'),d=$('#f-nre');if(d)d.textContent=HG.ok?nre.toLocaleString('es-CO'):'…';if(a)a.textContent=HG.ok?nsr.toLocaleString('es-CO'):'…';if(b)b.textContent=HG.ok?nrh.toLocaleString('es-CO'):'…';
   const f=FQ.fChip||'';document.querySelectorAll('#f-ch [data-fq]').forEach(el=>el.classList.toggle('on',!!f&&el.dataset.fq===f));
   if(!f)return R0;
-  return R0.filter(x=>f==='cambio'?x.est==='Cambió':f==='ettes'?x.est==='Cambió'&&x.ett:f==='nuevo'?x.est==='Nuevo':f==='sinrep'?pendHoyF.has(x.pedido)&&pendHoyF.get(x.pedido)!=='rep':f==='rep'?pendHoyF.get(x.pedido)==='rep':f==='repinte'?repiRep(x):true);
+  return R0.filter(x=>f==='cambio'?x.est==='Cambió':f==='ettes'?x.est==='Cambió'&&x.ett:f==='nuevo'?x.est==='Nuevo':f==='sinrep'?pendHoyF.has(x.pedido)&&pendHoyF.get(x.pedido)!=='rep':f==='rep'?pendHoyF.get(x.pedido)==='rep':f==='recor'?recHoyF.has(x.pedido):f==='repinte'?repiRep(x):true);
  };
  $('#f-ch').onclick=e=>{const c=e.target.closest('[data-fq]');if(!c)return;const v=c.dataset.fq;FQ.fChip=FQ.fChip===v?'':v;pintar()};
  const verF=ej=>HG.ok&&HG.u===AU.email&&(HG.todos||(!!AU.ej&&ejIgual(AU.ej,ej)));
@@ -1553,8 +1559,10 @@ async function rFaltantes(){
   const totP=RG.reduce((s,g)=>s+g.np,0);
   if(!RG.length&&!nP){el.innerHTML='';return}
   const est=(p)=>{if(!p.ver)return'';const H=histF(p.ped),l=H[H.length-1];
-   if(p.est==='rep')return'<span class="sgt gs" title="'+esc('Reportado por '+l.quien+(l.en?' en nombre de '+l.ej:'')+' a las '+hm(l.t))+'">✓ Reportado hoy '+hm(l.t)+'</span>';
-   if(p.est==='cambio')return'<span class="sgt vc">Cambió la fecha · reportar de nuevo</span>';
+   if(p.est==='rep'){const hoyR=diaL(l.t)===hoy,cuando=hoyR?'hoy '+hm(l.t):new Date(l.t).toLocaleDateString('es-CO',{day:'2-digit',month:'2-digit'})+' '+hm(l.t),nd=diasF(l.t,hoy);
+    return'<span class="sgt gs" title="'+esc('Reportado por '+l.quien+(l.en?' en nombre de '+l.ej:'')+' el '+fd(diaL(l.t))+' a las '+hm(l.t))+'">✓ Reportado '+cuando+'</span>'+(nd>=RECD?' <span class="sgt vh" title="'+esc('Sin novedad desde el reporte: recuérdale al distribuidor. Sigue reportado.')+'">Recordatorio · hace '+nd+' días</span>':'')}
+   if(p.est==='cambio')return'<span class="sgt vc">Cambio de fecha · reportar de nuevo</span>';
+   if(p.est==='nuevo')return'<span class="sgt vc">Componente nuevo · reportar de nuevo</span>';
    return habil?'<span class="sgt vh">Sin reportar</span>':'<span class="sgt sc">—</span>'};
   const abre=!FQ.fRepC;   /* empieza abierto; si la persona lo cierra, se respeta */
   const svR=guardaScroll(el);
@@ -1623,7 +1631,7 @@ async function rFaltantes(){
   const pinta=()=>{pintar();const n=document.querySelector(sel);if(n){const d=n.getBoundingClientRect().top-y0;if(Math.abs(d)>1)window.scrollBy(0,d)}};   /* la casilla queda donde estaba */
   if(c.checked){SELF.add(ped);if(g)REPA.add(g.k);pinta();return}
   if(SELF.has(ped)){SELF.delete(ped);pinta();return}
-  if(p&&p.est==='rep'){c.disabled=true;const n=await registraF([p],'Desmarcado',g);if(n>0)avisoF('Pedido '+ped+' desmarcado');pintar();if(n>0)msgRep('ok','Se quitó el reporte de hoy del pedido '+esc(ped)+'.');return}
+  if(p&&p.est==='rep'){c.disabled=true;const n=await registraF([p],'Desmarcado',g);if(n>0)avisoF('Pedido '+ped+' desmarcado');pintar();if(n>0)msgRep('ok','Se quitó el reporte del pedido '+esc(ped)+'.');return}
   pintar();
  }
  pasa=filtros($('#f-b'),defs,L,pintar,'f');
@@ -3307,6 +3315,8 @@ function mrAct(){clearTimeout(MR.q);MR.q=setTimeout(mrCorrer,350)}
 /* Casos del día: faltantes por pedido y garantías por garantía + estado */
 /* Quién registró hoy el reporte del pedido, solo si lo hizo en nombre del ejecutivo (si no, vacío) */
 function mrEnF(ped,hoy){const a=HG.f.get(nrm(ped))||[];for(let i=a.length-1;i>=0;i--){if(new Date(a[i].t).toLocaleDateString('en-CA')===hoy)return a[i].acc==='Reportado'&&a[i].en?a[i].quien:''}return''}
+/* Reportado hoy (cuenta en el avance) o antes (vigente: ya no cuenta ni como pendiente ni como hecho) */
+const mrRepHoy=(ped,hoy)=>{const l=ultRepF(ped);return !!l&&diaL(l.t)===hoy}
 async function mrCalcular(){
  const hoy=hoyK(),habil=esHabil(new Date(hoy+'T12:00:00'));
  const [F,G]=await Promise.all([datosFal(),datosGar()]);
@@ -3314,7 +3324,7 @@ async function mrCalcular(){
  if(F){const P=new Map();F.L.forEach(x=>{if(x.exc||!x.dist||x.dist==='No está en Pending')return;let a=P.get(x.pedido);if(!a){a=[];P.set(x.pedido,a)}a.push(x)});
   P.forEach((A,ped)=>{const x=A[0],e=estPedF({ped,lineas:lineasRep(A)},hoy);
    if(esProyF(x))X.add('f|'+nrm(ped));
-   C.push({t:'f',id:ped,ej:x.ag,dist:String(x.dist),proy:esProyF(x),s:e==='rep'?'hecho':habil?'pend':'',cam:e==='cambio',en:e==='rep'?mrEnF(ped,hoy):''})})}
+   C.push({t:'f',id:ped,ej:x.ag,dist:String(x.dist),proy:esProyF(x),s:e==='rep'?(mrRepHoy(ped,hoy)?'hecho':recorF(ped,hoy)&&!esProyF(x)?'rec':''):habil?'pend':'',cam:e==='cambio',nue:e==='nuevo',dias:e==='rep'?diasF(ultRepF(ped).t,hoy):0,en:e==='rep'?mrEnF(ped,hoy):''})})}
  if(G){const V=new Set();G.I.forEach(y=>{const k=kSegG(y.id,y.est);if(V.has(k))return;V.add(k);const S=segGar(y,hoy);
   const s=S.s==='Gestionada'?(S.hoyG&&!S.rez0?'hecho':''):S.s==='Vencida'||S.s==='Vence hoy'||S.s==='Seguimiento hoy'?'pend':S.s==='Rezago inicial'?'rez':'';
   if(S.rez0)X.add('g|'+kSegG(y.id,y.est));
@@ -3385,11 +3395,11 @@ function mrPanel(){
 const mrLink=(t,id)=>'<a class="mrk" href="#" data-'+t+'="'+esc(id)+'" title="Abrir '+(t==='f'?'el pedido ':'la garantía ')+esc(id)+'">'+esc(id)+'</a>';
 function mrHtmlEj(ab){
  const D=MR.D,C=mrCasos(),r=mrStats(C),ej=MR.ej||AU.ej,act=hm(D.t);
- const pf=C.filter(c=>c.t==='f'&&!c.proy&&c.s==='pend'),pg=C.filter(c=>c.t==='g'&&c.s==='pend'),rz=C.filter(c=>c.t==='g'&&c.s==='rez'),pp=C.filter(c=>c.t==='f'&&c.proy);
+ const pf=C.filter(c=>c.t==='f'&&!c.proy&&c.s==='pend'),pr=C.filter(c=>c.t==='f'&&!c.proy&&c.s==='rec'),pg=C.filter(c=>c.t==='g'&&c.s==='pend'),rz=C.filter(c=>c.t==='g'&&c.s==='rez'),pp=C.filter(c=>c.t==='f'&&c.proy);
  /* Faltantes: por distribuidor */
  const GD=new Map();pf.forEach(c=>{let a=GD.get(c.dist);if(!a){a=[];GD.set(c.dist,a)}a.push(c)});
- const lf=!D.F?'<p class="mrn">No hay base de Faltantes cargada.</p>':!D.habil?'<p class="mrn">Hoy no es día hábil: no hay faltantes por reportar.</p>':!pf.length?'<p class="mrn">✓ Todos los pedidos están reportados hoy.</p>'
-  :[...GD.entries()].sort((a,b)=>b[1].length-a[1].length||a[0].localeCompare(b[0],'es')).map(([d,A])=>'<h4>'+esc(d)+'</h4><div class="mrp">'+A.sort((a,b)=>a.id.localeCompare(b.id)).map(c=>'<span>'+mrLink('f',c.id)+(c.cam?' <span class="sgt vc">Fecha cambió</span>':'')+'</span>').join('')+'</div>').join('');
+ const lf=!D.F?'<p class="mrn">No hay base de Faltantes cargada.</p>':!D.habil?'<p class="mrn">Hoy no es día hábil: no hay faltantes por reportar.</p>':!pf.length?'<p class="mrn">✓ Todos los pedidos están reportados.</p>'
+  :[...GD.entries()].sort((a,b)=>b[1].length-a[1].length||a[0].localeCompare(b[0],'es')).map(([d,A])=>'<h4>'+esc(d)+'</h4><div class="mrp">'+A.sort((a,b)=>a.id.localeCompare(b.id)).map(c=>'<span>'+mrLink('f',c.id)+(c.cam?' <span class="sgt vc">Fecha cambió</span>':c.nue?' <span class="sgt vc">Componente nuevo</span>':'')+'</span>').join('')+'</div>').join('');
  /* Garantías: seguimiento de hoy primero y luego por estado; vencidas arriba */
  const GE=new Map();pg.forEach(c=>{const k=c.S.s==='Seguimiento hoy'?'Seguimiento para hoy':c.est;let a=GE.get(k);if(!a){a=[];GE.set(k,a)}a.push(c)});
  const ordE=k=>k==='Seguimiento para hoy'?-1:GE.get(k).some(c=>c.venc)?0:1;
@@ -3404,6 +3414,7 @@ function mrHtmlEj(ab){
   +'<div class="mrb">'+(MR.ej?'<button type="button" class="mrv" data-mr="eq">← Equipo</button>':'')
   +sec('f',r.fp?'':'ok','Faltantes por reportar',mrPl(r.df.size,'distribuidor','distribuidores')+' · '+mrPl(r.fp,'pedido','pedidos'),lf)
   +sec('g',r.gp?'':'ok','Garantías y reparaciones',mrPl(r.dg.size,'distribuidor','distribuidores')+' · '+mrPl(r.gp,'garantía','garantías')+(r.gv?' · <span style="color:var(--rd);font-weight:700">'+r.gv+(r.gv===1?' vencida':' vencidas')+'</span>':'')+(r.rz?' · rezago '+r.rz:''),lg)
+  +(pr.length?sec('r','gr','Recordatorio · Faltantes',mrPl(pr.length,'pedido','pedidos')+' sin novedad desde hace '+RECD+' días o más · siguen reportados, no cuentan en el avance','<p class="mrn"><a class="mrk" href="#" data-mr="rec">Ver en Faltantes →</a></p>'+pr.sort((a,b)=>b.dias-a.dias||a.id.localeCompare(b.id)).map(c=>'<div class="mri">'+mrLink('f',c.id)+' <span class="sgt vh">hace '+c.dias+' días</span><span class="dn" title="'+esc(c.dist)+'">'+esc(c.dist)+'</span></div>').join('')):'')
   +(pp.length?sec('p','gr','Informativo · Proyectos',mrPl(pp.length,'pedido','pedidos')+' de faltantes · no cuenta en el avance',lp):'')
   +'</div><div class="mrf"><div class="t"><span>'+(MR.ej?'Avance de hoy':'Tu avance de hoy')+'</span><b>'+r.pc+' %</b></div>'+mrBar(r.pc,r.p?'':'ok')
   +'<div class="u"><span>'+mrPl(r.h,'gestionado','gestionados')+' de '+r.tot.toLocaleString('es-CO')+'</span><span>Actualizado '+act+'</span></div></div>';
@@ -3500,8 +3511,9 @@ function mrHtmlEq(){
 }
 /* Abre la consulta ya filtrada con lo que no cuenta en el avance: Proyectos (Faltantes) o el rezago inicial (Garantías); con ejecutivo si se está viendo a uno */
 function mrFiltra(tipo){
- const C=mrCasos(),c=C.find(c=>tipo==='proy'?c.t==='f'&&c.proy:c.t==='g'&&c.s==='rez'),ej=mrPropio()&&c?c.ej:'';
+ const C=mrCasos(),c=C.find(c=>tipo==='proy'?c.t==='f'&&c.proy:tipo==='rec'?c.t==='f'&&c.s==='rec':c.t==='g'&&c.s==='rez'),ej=mrPropio()&&c?c.ej:'';
  if(tipo==='proy'){FS.f={'Familia Financiera':new Set(SEG.fam)};if(ej)FS.f['Ejecutivo']=new Set([ej]);FQ.f='';FQ.fChip='';ver('faltantes')}
+ else if(tipo==='rec'){FS.f=ej?{'Ejecutivo':new Set([ej])}:{};FQ.f='';FQ.fChip='recor';ver('faltantes')}
  else{FS.g=ej?{'Ejecutivo':new Set([ej])}:{};FQ.g='';FQ.gAdv={col:'',op:'',n1:'',n2:'',sg:'Rezago inicial'};ver('gar')}
  mrCerrar(false);
 }
@@ -3518,7 +3530,7 @@ function mrClic(e){
  else if(k.slice(0,2)==='t:'){MR.tab=k.slice(2);MR.det='';mrPanel()}
  else if(k.slice(0,2)==='d:'){MR.det=MR.det===k.slice(2)?'':k.slice(2);mrPanel()}
  else if(k==='sinrep'){FS.f={};FQ.f='';FQ.fChip='sinrep';ver('faltantes');mrCerrar(false)}
- else if(k==='proy'||k==='rez')mrFiltra(k);
+ else if(k==='proy'||k==='rez'||k==='rec')mrFiltra(k);
  else if(k==='cum'){ver('cum');mrCerrar(false)}
  else if(k==='eq'){MR.ej='';mrPanel()}
  else if(k==='asig'){ver('equipo');mrCerrar(false);setTimeout(()=>{const s=$('#segadm');if(s)s.scrollIntoView({behavior:'smooth'})},900)}
