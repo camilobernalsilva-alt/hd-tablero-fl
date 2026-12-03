@@ -1502,6 +1502,9 @@ async function rFaltantes(){
   {const e=$('#f-nrp');if(e)e.textContent=new Set(R.filter(repiRep).map(x=>(x.cc||x.comp)+'|'+(x.cl||x.coln))).size.toLocaleString('es-CO')}
   if($('#f-nc')){$('#f-nc').textContent=R.filter(x=>x.est==='Cambió').length;$('#f-nn').textContent=R.filter(x=>x.est==='Nuevo').length;$('#f-ne').textContent=R.filter(x=>x.est==='Cambió'&&x.ett).length}
   if(!R.length){$('#f-t').innerHTML=vacio('Ningún faltante coincide con los filtros.');return}
+  /* Etiqueta con el estado agrupado de Pending cuando la OP no está en Faltante (por ejemplo, Cartera) */
+  const etqOP=y=>fueraOP(y)?' <span class="sgt vc" title="'+esc('En Pending esta OP está en: '+pea.get(y.op))+'">'+esc(pea.get(y.op))+'</span>':'';
+  const etqPed=A=>{const E=[...new Set(A.filter(fueraOP).map(y=>pea.get(y.op)))];return E.length?' <span class="sgt vc" title="'+esc('En Pending hay OP de este pedido en: '+E.join(', '))+'">'+esc(E.join(' · '))+'</span>':''};
   const GP=new Map();for(const x of R){let a=GP.get(x.pedido);if(!a){a=[];GP.set(x.pedido,a)}a.push(x)}
   const GR=[...GP.values()].map(a=>({a,v:a.reduce((t,y)=>t+(y.uno?y.val:0),0),k:a.reduce((t,y)=>t+y.con,0),st:a.some(y=>y.est==='Cambió')?'rojo':a.some(y=>y.est==='Nuevo')?'nuevo':''})).sort((u,w)=>w.v-u.v||u.a[0].pedido.localeCompare(w.a[0].pedido));
   const svT=guardaScroll($('#f-t'));
@@ -1509,11 +1512,11 @@ async function rFaltantes(){
    +'<tr class="tot"><td></td><td colspan="4">Total general · '+GR.length.toLocaleString('es-CO')+(GR.length===1?' pedido':' pedidos')+'</td><td class="n">'+R.length.toLocaleString('es-CO')+'</td><td class="n">'+fk(TK)+'</td><td class="n">'+$m(TV)+'</td></tr>'
    +GR.map(g=>{const x=g.a[0];
     const sr='<tr class="seg det '+g.st+'"'+(SEGA?'':' hidden')+'><td class="sg pd" colspan="8"><table class="pnd2 fl"><thead><tr><th>Ítem</th><th>OP</th><th>Artículo</th><th>COD</th><th>Cod. Color</th><th>Tamaño</th><th>Fecha ayer</th><th>Fecha de llegada</th><th>Área</th><th>Observaciones</th><th class="n">Consumo</th><th class="n">Valor</th></tr></thead><tbody>'
-     +g.a.map(y=>'<tr class="'+(y.est==='Cambió'?'rojo':y.est==='Nuevo'?'nuevo':'')+'"><td class="n">'+esc(y.item)+'</td><td>'+esc(y.op)+'</td><td class="wr">'+esc(y.art)+(y.ori==='Accesorios'?' <span class="sb">Accesorio</span>':'')+'</td><td>'+esc(y.cc)+'</td><td>'+esc(y.cl)+'</td><td>'+esc(y.tam)+'</td><td>'+esc(y.fat)+'</td><td>'+esc(y.flt)+'</td><td>'+esc(y.area)+'</td><td class="wr">'+esc(y.obs)+'</td><td class="n">'+fk(y.con)+'</td><td class="n">'+(y.uno?$m(y.val):'<span class="est">misma OP</span>')+'</td></tr>').join('')
+     +g.a.map(y=>'<tr class="'+(y.est==='Cambió'?'rojo':y.est==='Nuevo'?'nuevo':'')+'"><td class="n">'+esc(y.item)+'</td><td>'+esc(y.op)+etqOP(y)+'</td><td class="wr">'+esc(y.art)+(y.ori==='Accesorios'?' <span class="sb">Accesorio</span>':'')+'</td><td>'+esc(y.cc)+'</td><td>'+esc(y.cl)+'</td><td>'+esc(y.tam)+'</td><td>'+esc(y.fat)+'</td><td>'+esc(y.flt)+'</td><td>'+esc(y.area)+'</td><td class="wr">'+esc(y.obs)+'</td><td class="n">'+fk(y.con)+'</td><td class="n">'+(y.uno?$m(y.val):'<span class="est">misma OP</span>')+'</td></tr>').join('')
      +'</tbody></table></td></tr>';
     const ags=[...new Set(g.a.map(y=>y.ag).filter(v=>v&&v!=='No'))].join(', ')||x.ag;
     const sel=SELF.has(x.pedido),rep=pendHoyF.get(x.pedido)==='rep';
-    return'<tr class="'+g.st+(sel?' rsl':rep?' rok':'')+'"><td class="cbf">'+(REPPED.has(x.pedido)?'<input type="checkbox" class="fsel" data-ped="'+esc(x.pedido)+'"'+(sel||rep?' checked':'')+' aria-label="Marcar '+esc(x.pedido)+' para el reporte">':'')+'</td><td>'+segTg(sr)+esc(x.pedido)+'</td><td>'+esc(x.cod)+'</td><td class="dd" title="'+esc(x.dist)+'">'+esc(x.dist)+'</td><td class="dd" title="'+esc(ags)+'">'+esc(ags)+'</td><td class="n">'+g.a.length+'</td><td class="n">'+fk(g.k)+'</td><td class="n">'+$m(g.v)+'</td></tr>'+sr}).join('')
+    return'<tr class="'+g.st+(sel?' rsl':rep?' rok':'')+'"><td class="cbf">'+(REPPED.has(x.pedido)?'<input type="checkbox" class="fsel" data-ped="'+esc(x.pedido)+'"'+(sel||rep?' checked':'')+' aria-label="Marcar '+esc(x.pedido)+' para el reporte">':'')+'</td><td>'+segTg(sr)+esc(x.pedido)+etqPed(g.a)+'</td><td>'+esc(x.cod)+'</td><td class="dd" title="'+esc(x.dist)+'">'+esc(x.dist)+'</td><td class="dd" title="'+esc(ags)+'">'+esc(ags)+'</td><td class="n">'+g.a.length+'</td><td class="n">'+fk(g.k)+'</td><td class="n">'+$m(g.v)+'</td></tr>'+sr}).join('')
    +'</tbody></table></div>';svT();
  };
  /* Reporte a distribuidores (Etapa 3): un correo por distribuidor y marca con todos sus pedidos (sin Proyectos).
