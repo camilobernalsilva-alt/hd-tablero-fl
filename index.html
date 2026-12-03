@@ -1425,9 +1425,9 @@ async function datosFal(){
  if(msF&&SEG.ped.size){const B=bdCuentas(msF);L0.forEach(x=>{if(x.enp)return;const MP=SEG.ped.get(nrm(x.pedido).toUpperCase());if(!MP)return;const k=kCod(MP.c),b=B.get(k);if(b&&b.nom){x.dist=b.nom;x.cod=k;x.man=true}})}
  if(msF){const ejf=ejecutivoFal(msF,pe);L0.forEach(x=>{x.ag=ejf(x.pedido,x.dist);x.kc=EJK;x.ag0=EJ0})}
  {const mf=marcaFal(msF,pe);L0.forEach(x=>{x.mar=mf(x.pedido,x.dist,x.mar)})}
- /* Se excluyen las OP que en Pending están en otro estado agrupado (por ejemplo, Cartera) */
+ /* Todo lo que viene en el archivo de Faltantes queda en la consulta (v75); OUT lista las OP que en Pending están en otro estado agrupado (por ejemplo, Cartera) solo para el cuadre */
  const fueraOP=x=>pe&&x.op&&pea.has(x.op)&&pea.get(x.op)!=='Faltante';
- const OUT=L0.filter(fueraOP),L=L0.filter(x=>!fueraOP(x));
+ const OUT=L0.filter(fueraOP),L=L0;
  return{c,p,pe,mpi,pk,pv,pea,pf,seen,iAr,L0,AC,fueraOP,OUT,L,refC,mp};
 }
 async function rFaltantes(){
@@ -1461,25 +1461,25 @@ async function rFaltantes(){
   const C=[...U.values()].filter(fueraOP),CV=C.reduce((s,x)=>s+x.val,0),CE={};C.forEach(x=>{const e=pea.get(x.op);CE[e]=(CE[e]||0)+x.val});
   const Dd=pf.filter(x=>!x.op||!opF.has(x.op)),DV=Dd.reduce((s,x)=>s+x.v,0),E=pf.reduce((s,x)=>s+x.v,0),INF=B-CV,dif=Math.round(INF+DV-E);
   const f$=v=>'$ '+Math.round(v).toLocaleString('es-CO'),ln=(t,v,c)=>'<tr'+(c?' class="'+c+'"':'')+'><td>'+t+'</td><td class="n">'+v+'</td></tr>';
-  cuHtml='<details class="sl"><summary>Cuadre con Análisis Pending: '+f$(INF)+' en este informe y '+f$(E)+' en Faltante de Pending'+(dif?' (quedan '+f$(dif)+' sin explicar)':'')+'</summary>'
+  cuHtml='<details class="sl"><summary>Cuadre con Análisis Pending: '+f$(INF)+' comparable en este informe y '+f$(E)+' en Faltante de Pending'+(dif?' (quedan '+f$(dif)+' sin explicar)':'')+'</summary>'
    +'<div class="tw"><table><tbody>'
    +ln('Valor de todos los faltantes del archivo, una vez por OP ('+U.size.toLocaleString('es-CO')+' OP en '+L0.length.toLocaleString('es-CO')+' filas)',f$(B))
-   +Object.entries(CE).sort((p,q)=>q[1]-p[1]).map(([e,v])=>ln('− OP excluidas del informe porque en Pending están en '+esc(e)+' ('+C.filter(x=>pea.get(x.op)===e).length+' OP, '+OUT.filter(x=>pea.get(x.op)===e).length+' filas)',f$(v))).join('')
-   +ln('= Valor de este informe',f$(INF),'tot')
+   +Object.entries(CE).sort((p,q)=>q[1]-p[1]).map(([e,v])=>ln('− OP que están en el informe pero en Pending están en '+esc(e)+', no en Faltante ('+C.filter(x=>pea.get(x.op)===e).length+' OP, '+OUT.filter(x=>pea.get(x.op)===e).length+' filas)',f$(v))).join('')
+   +ln('= Valor comparable con Faltante de Pending',f$(INF),'tot')
    +ln('+ Ítems en estado Faltante en Pending que no vienen en el archivo de Faltantes ('+Dd.length+')',f$(DV))
    +ln('= Faltante en Análisis Pending',f$(E),'tot')
    +'</tbody></table></div>'
    +'<p class="est">Si se sumara el valor en cada fila, el total del archivo sería '+f$(A0)+': la diferencia ('+f$(A0-B)+') es el valor de las OP repetido por cada componente que les falta.</p>'
-   +(C.length||Dd.length?'<details class="sl"><summary>Ver las OP excluidas y los ítems que no vienen en el archivo</summary>'
+   +(C.length||Dd.length?'<details class="sl"><summary>Ver las OP que no son Faltante en Pending y los ítems que no vienen en el archivo</summary>'
     +tabla([['Motivo',x=>x.m],['Pedido',x=>x.p],['Ítem',x=>x.i],['OP',x=>x.o],['Estado en Pending',x=>x.e],['Valor',x=>x.v]],
-     [...C.map(x=>({m:'Excluida: en Pending está en '+pea.get(x.op),p:x.pedido,i:x.item,o:x.op,e:pea.get(x.op),v:x.val})),...Dd.map(x=>({m:'Faltante en Pending, no está en el archivo',p:x.ped,i:x.it,o:x.op||'(sin OP)',e:x.es,v:x.v}))])+'</details>':'')
+     [...C.map(x=>({m:'En el informe, pero en Pending está en '+pea.get(x.op),p:x.pedido,i:x.item,o:x.op,e:pea.get(x.op),v:x.val})),...Dd.map(x=>({m:'Faltante en Pending, no está en el archivo',p:x.ped,i:x.it,o:x.op||'(sin OP)',e:x.es,v:x.v}))])+'</details>':'')
    +'</details>';
  }
  el.innerHTML='<h2 class="tt">Análisis de faltantes</h2><div class="chips fq" id="f-ch"><span data-fq="" title="Ver todos"><b id="f-np"></b>pedidos</span><span data-fq="" title="Ver todos"><b id="f-nf"></b>faltantes</span><span data-fq="" title="Ver todos"><b id="f-nk"></b>consumo total</span><span data-fq="" title="Ver todos"><b id="f-nv"></b>valor</span>'
   +'<span data-fq="repinte" title="Filtrar los artículos en repinte de material"><b id="f-nrp"></b>en repinte</span><span class="a" data-fq="sinrep" title="Filtrar los pedidos que faltan por reportar (nuevos, con fecha cambiada o nunca reportados)"><b id="f-nsr">…</b>sin reportar</span><span data-fq="rep" title="Filtrar los pedidos ya reportados que no han tenido novedad"><b id="f-nrh">…</b>ya reportados</span><span class="a" data-fq="recor" title="Reportados hace 10 días o más sin novedad: recordar al distribuidor"><b id="f-nre">…</b>recordatorio</span>'
   +(p?'<span class="r" data-fq="cambio" title="Filtrar los que cambiaron de fecha"><b id="f-nc"></b>cambiaron de fecha</span><span class="r" data-fq="ettes" title="Filtrar los ETTES que cambiaron"><b id="f-ne"></b>ETTES cambiaron</span><span class="a" data-fq="nuevo" title="Filtrar los nuevos"><b id="f-nn"></b>nuevos</span><span><b>'+SL.length+'</b>salieron'+(pe?' · $ '+Math.round(SLV).toLocaleString('es-CO'):'')+'</span>':'')
   +'</div><details class="nota"><summary>ⓘ Cómo se calcula</summary><p class="est">'+'Archivo de hoy: '+esc(c.archivo)+' (cargado el '+esc(new Date(c.cargado).toLocaleString('es-CO'))+'). '+(p?'Comparado contra '+esc(p.archivo)+'. “HOY” se toma como la fecha del reporte ('+fd(refC)+'). ':'No hay carga anterior. '+pideCarga('En la pestaña Carga puedes subir una con “Cargar como día anterior”. ','Pídele al administrador que cargue la del día anterior para comparar. '))
-  +'El valor sale de Pending, cruzando por OP, y se cuenta una sola vez por OP aunque le falten varios componentes (en la grilla, las filas repetidas dicen “misma OP”). Se excluyen las OP que en Pending están en otro estado agrupado (por ejemplo, Cartera), para cuadrar con Análisis Pending; quedan en el cuadre y en la hoja “Excluidos” al exportar. En los faltantes ETTES, la fecha de llegada de la hoja ETTES se copia también en Responsable y Observaciones (“'+SIN_FECHA+'” si no tiene).'+(c.ettes?'':' Este archivo se cargó sin la hoja ETTES: '+pideCarga('vuelve a cargarlo en la pestaña Carga.','pídele al administrador que lo vuelva a cargar.'))+(pe?'':' '+pideCarga('Carga Pending','Pídele al administrador que cargue Pending')+' para ver ejecutivo, zona, días, marca, familias y valor.')+'</p></details>'+slHtml
+  +'El valor sale de Pending, cruzando por OP, y se cuenta una sola vez por OP aunque le falten varios componentes (en la grilla, las filas repetidas dicen “misma OP”). Todo lo que trae el archivo de Faltantes se muestra, aunque en Pending la OP esté en otro estado agrupado (por ejemplo, Cartera): esas filas se distinguen en la columna Estados agrupados y en el filtro del mismo nombre, y el cuadre las descuenta para comparar con Análisis Pending. En los faltantes ETTES, la fecha de llegada de la hoja ETTES se copia también en Responsable y Observaciones (“'+SIN_FECHA+'” si no tiene).'+(c.ettes?'':' Este archivo se cargó sin la hoja ETTES: '+pideCarga('vuelve a cargarlo en la pestaña Carga.','pídele al administrador que lo vuelva a cargar.'))+(pe?'':' '+pideCarga('Carga Pending','Pídele al administrador que cargue Pending')+' para ver ejecutivo, zona, días, marca, familias y valor.')+'</p></details>'+slHtml
   +(AC.length?'<p class="est">Incluye '+AC.length+(AC.length===1?' fila':' filas')+' de la hoja '+esc(c.acc.hoja)+' (pedido en la columna F, cruzado con Pending).</p>':'')
   +(iAr<0?'<p class="est">El Área (columna Q de la hoja Base) aparece cuando '+pideCarga('vuelvas a cargar el archivo de Faltantes en la pestaña Carga.','el administrador vuelva a cargar el archivo de Faltantes.')+'</p>':'')
   +'<div class="filtros"><input id="f-q" type="search" placeholder="Buscar pedido, OP, COD, Cod. Color, código de distribuidor, nombre, ejecutivo o artículo" aria-label="Buscar">'+qfBtn('f')+segBtn+'<button type="button" class="btn ex" id="f-x">Exportar a Excel</button></div><div class="fbar" id="f-b"></div><div id="f-rep"></div><div id="f-t"></div>';
