@@ -560,6 +560,10 @@ article.drop{outline:3px dashed var(--or);outline-offset:-3px}
 .de .lb{display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--mut);margin-bottom:2px}
 .de b{display:block;font-size:14px;font-weight:600}
 .de small{display:block;font-size:12px;color:var(--mut);margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.de .drf{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-top:-4px}.de .drf .lb{margin:0 4px 0 0}
+.de .rfc{display:inline-flex;align-items:baseline;gap:6px;padding:3px 9px;background:var(--sf2,#EEF0F1);border:1px solid var(--ln);font-family:var(--mono,monospace);font-size:12.5px;font-weight:600;color:var(--tx,#222)}
+.de .rfc em{font-style:normal;font-family:inherit;font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
+.de .rfc.pd{border-color:var(--or,#F08200);background:#FFF4E6}
 .de .dv b{font-size:16px}
 .de .dn{grid-column:1/-1;font-size:12.5px;background:#FCE6CC;border-left:3px solid var(--or);padding:7px 12px}
 .de .dn b{display:inline;font-size:12.5px}
@@ -2250,12 +2254,15 @@ async function rDes(){
   /* Orden: Despacho (columna AS del archivo de Guías) → Recogida (J del informe de negocios) → Entrega (M del informe) */
   const P=x.n?[['Despacho',x.o===ORI_GU?x.f:n.desp],['Recogida',n.rec],['Entrega',n.ent]]:x.o===ORI_DR?[['Despacho',x.f],['Recogida',x.f],['Entrega',x.f]]:[['Despacho',x.f],['Recogida',''],['Entrega','']];
   const lv=c==='ok'||c==='cac'?3:x.n?P.filter(p=>p[1]).length||1:1;
+  /* pedidos (con letra) y garantías / reparaciones (números) que viajan en este envío */
+  const rf=[...new Set(String(x.c||'').split(/\s*,\s*/).filter(Boolean))];
+  const rfH=rf.length?'<div class="drf"><span class="lb">Pedido / garantía</span>'+rf.map(r=>'<span class="rfc'+(esPedV(r)?' pd':'')+'"><em>'+(esPedV(r)?'Pedido':'Garantía / Rep.')+'</em>'+esc(r)+'</span>').join('')+'</div>':'';
   return'<div class="de"><div><span class="lb">Guía</span><b class="mono">'+esc(x.g)+'</b><small>'+esc((x.rem?'Remisión '+x.rem+' · ':'')+x.o)+'</small></div>'
-   +'<div><span class="lb">Destino</span><b>'+esc(n.dest||(x.o===ORI_DR?'Bogotá · CAC / Almacén':'—'))+'</b><small title="'+esc(n.nom||x.c)+'">'+esc(n.nom||x.c)+'</small></div>'
+   +'<div><span class="lb">Destino</span><b>'+esc(n.dest||(x.o===ORI_DR?'Bogotá · CAC / Almacén':'—'))+'</b><small title="'+esc(n.nom||'')+'">'+esc(n.nom||'')+'</small></div>'
    +'<div class="trk '+c+'">'+P.map((p,i)=>'<div class="st'+(lv===3||p[1]?' on':'')+'"><i></i><span>'+p[0]+'</span><b>'+(p[1]?esc(fd(p[1])):'—')+'</b></div>').join('')+'</div>'
    +'<div>'+pill(x)+(n.ft?'<span class="ftt">Fuera de Tiempo</span>':'')+'<small>'+esc([n.ft?n.efiT:n.efi,dias(x.n)].filter(Boolean).join(' · '))+'</small></div>'
    +'<div class="dv"><span class="lb">Valor declarado</span><b>'+(n.val!==''&&n.val!=null?'$ '+fnum(n.val,0):'—')+'</b><small>'+(x.u!==''&&x.u!=null?fnum(x.u,0)+(x.u===1?' unidad':' unidades'):'')+'</small></div>'
-   +(n.ft||n.nov?'<div class="dn'+(n.ft?' ft':'')+'">'+(n.ft?'<b>Fuera de Tiempo:</b> '+esc(fnum(n.dtra,0)+' días transcurridos de '+fnum(n.dofe,0)+' ofrecidos')+(n.nov?' · ':''):'')+(n.nov?'<b>Novedad:</b> '+esc(n.nov):(n.ft?' · Sin novedad reportada por la transportadora':''))+'</div>':'')+'</div>'};
+   +(n.ft||n.nov?'<div class="dn'+(n.ft?' ft':'')+'">'+(n.ft?'<b>Fuera de Tiempo:</b> '+esc(fnum(n.dtra,0)+' días transcurridos de '+fnum(n.dofe,0)+' ofrecidos')+(n.nov?' · ':''):'')+(n.nov?'<b>Novedad:</b> '+esc(n.nov):(n.ft?' · Sin novedad reportada por la transportadora':''))+'</div>':'')+rfH+'</div>'};
  const pintar=()=>{
   const R0=L.filter(x=>pasa(x));
   const un=new Map();R0.forEach(x=>{const z=x.g+'|'+x.rem+'|'+x.f;if(!un.has(z))un.set(z,x)});const U=[...un.values()];
