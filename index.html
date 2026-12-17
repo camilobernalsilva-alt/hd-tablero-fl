@@ -559,6 +559,8 @@ article.drop{outline:3px dashed var(--or);outline-offset:-3px}
 .de{display:grid;grid-template-columns:minmax(140px,1fr) minmax(170px,1.3fr) minmax(250px,2fr) minmax(170px,1.2fr) minmax(130px,.9fr);gap:16px;align-items:center;padding:14px 18px;border-top:1px solid var(--ln)}
 .de .lb{display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--mut);margin-bottom:2px}
 .de b{display:block;font-size:14px;font-weight:600}
+.card .viejo{display:inline-block;margin-top:3px;padding:2px 8px;background:#F6E3E6;border-left:4px solid #971B2F;color:#5a0f1c;font-weight:600}
+.msg .viejo{display:inline-block;margin-left:4px;padding:1px 6px;background:#F6E3E6;color:#5a0f1c;font-weight:600}
 .de small{display:block;font-size:12px;color:var(--mut);margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .de .drf{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-top:-4px}.de .drf .lb{margin:0 4px 0 0}
 .de .rfc{display:inline-flex;align-items:baseline;gap:6px;padding:3px 9px;background:var(--sf2,#EEF0F1);border:1px solid var(--ln);font-family:var(--mono,monospace);font-size:12.5px;font-weight:600;color:var(--tx,#222)}
@@ -835,14 +837,24 @@ function post(b,cab,rows){
 }
 
 /* Pantalla de carga */
+/* Fecha del último despacho de cada archivo de Despachos, para notar si se subió un archivo viejo.
+   DRIVE: columna A · Guías: columna AS (fecha de despacho) · Informe de negocios: recogida (J) o despacho (L). */
+const hoyLoc=()=>new Date().toLocaleDateString('en-CA');
+const ultDesp=(id,r)=>{if(!r||!r.rows)return'';const hoy=hoyLoc();let m='';
+ const ver=v=>{const k=fDes(v);if(/^\d{4}-\d\d-\d\d$/.test(k)&&k<=hoy&&k>m)m=k};
+ for(const x of r.rows){if(id==='drive')ver(x[0]);else if(id==='guias')ver(x[44]);else if(id==='negocios'){ver(x[4]);ver(x[5])}}
+ return m};
+const habEntre=(a,b)=>{let n=0;const d=new Date(a+'T12:00:00'),f=new Date(b+'T12:00:00');while(d<f){d.setDate(d.getDate()+1);const w=d.getDay();if(w&&w<6)n++}return n};
+const ultHtml=k=>{if(!k)return'';const n=habEntre(k,hoyLoc());
+ return'<br>Último despacho: <b>'+fd(k)+'</b>'+(n>3?' <span class="viejo">Ojo: es de hace '+n+' días hábiles. ¿Es el archivo más reciente?</span>':'')};
 async function rCarga(){
  let h='<p class="lead">Elige el archivo de cada base tal como sale del sistema. Cada carga reemplaza la anterior. '+(needAuth()?'Lo que cargues se comparte con todo el equipo.':'Los datos quedan guardados en este navegador.')+'</p><div class="grid">';
  for(const b of BASES){
   const r=await get(b.id);
   h+=`<article class="card ${r?'ok':'vacia'}" id="c-${b.id}"><h3>${b.n}</h3><p class="est">${b.t}</p>`
-   +`<p class="est">${r?'Cargada el '+esc(new Date(r.cargado).toLocaleString('es-CO'))+' · '+r.n.toLocaleString('es-CO')+' filas<br>'+esc(r.archivo)+(r.por?' · '+esc(r.por):''):'Sin datos todavía.'}</p>`
-   +(b.multi?await (async()=>{const ln=(t,v,u)=>'<p class="est">'+t+': '+(v?'cargado el '+esc(new Date(v.cargado).toLocaleString('es-CO'))+' · '+v.n.toLocaleString('es-CO')+' '+u+'<br>'+esc(v.archivo):'sin datos todavía.')+'</p>';
-   return ln('DRIVE CAC & ALMACEN',await get('drive'),'filas')+ln('Informe de negocios',await get('negocios'),'guías')})():'')
+   +`<p class="est">${r?'Cargada el '+esc(new Date(r.cargado).toLocaleString('es-CO'))+' · '+r.n.toLocaleString('es-CO')+' filas<br>'+esc(r.archivo)+(r.por?' · '+esc(r.por):'')+(b.multi?ultHtml(ultDesp('guias',r)):''):'Sin datos todavía.'}</p>`
+   +(b.multi?await (async()=>{const ln=(t,id,v,u)=>'<p class="est">'+t+': '+(v?'cargado el '+esc(new Date(v.cargado).toLocaleString('es-CO'))+' · '+v.n.toLocaleString('es-CO')+' '+u+'<br>'+esc(v.archivo)+ultHtml(ultDesp(id,v)):'sin datos todavía.')+'</p>';
+   return ln('DRIVE CAC & ALMACEN','drive',await get('drive'),'filas')+ln('Informe de negocios','negocios',await get('negocios'),'guías')})():'')
    +`<label class="btn">${b.multi?'Elegir archivos':'Elegir archivo'}<input type="file" accept=".xlsx,.xls,.xlsm,.csv" data-b="${b.id}"${b.multi?' multiple':''}></label>`;
   if(b.id==='faltantes'){
    const p=await get('faltantes_prev');
@@ -893,15 +905,15 @@ async function cargarDespachos(i,files){
    const base={archivo:f.name,por:AU.name||'',cargado:new Date().toISOString(),dia:new Date().toLocaleDateString('en-CA')};
    /* Informe de negocios de la transportadora: trae "Codigo remision" y "Estado" */
    const ng=await negLeer(f);
-   if(ng){await put('negocios',{...base,cab:ng.cab,rows:ng.rows,n:ng.rows.length});res.push('Informe de negocios: '+ng.rows.length.toLocaleString('es-CO')+' guías ('+f.name+')');continue}
+   if(ng){await put('negocios',{...base,cab:ng.cab,rows:ng.rows,n:ng.rows.length});res.push(esc('Informe de negocios: '+ng.rows.length.toLocaleString('es-CO')+' guías ('+f.name+')')+ultHtml(ultDesp('negocios',ng)).replace('<br>',' · '));continue}
    let d=null;try{d=await leer(f,b)}catch(e){d=null}
-   if(d){await put('guias',{...base,cab:d.cab,rows:d.rows,n:d.rows.length});res.push('Guías de despachos: '+d.rows.length.toLocaleString('es-CO')+' filas ('+f.name+')');continue}
+   if(d){await put('guias',{...base,cab:d.cab,rows:d.rows,n:d.rows.length});res.push(esc('Guías de despachos: '+d.rows.length.toLocaleString('es-CO')+' filas ('+f.name+')')+ultHtml(ultDesp('guias',d)).replace('<br>',' · '));continue}
    const dr=await driveLeer(f);
-   await put('drive',{...base,cab:dr.cab,rows:dr.rows,n:dr.rows.length});res.push('DRIVE CAC & ALMACEN: '+dr.rows.length.toLocaleString('es-CO')+' filas de la hoja “'+dr.hoja+'” ('+f.name+')');
-  }catch(e){err=true;res.push(f.name+': '+(e.message||String(e)))}
+   await put('drive',{...base,cab:dr.cab,rows:dr.rows,n:dr.rows.length});res.push(esc('DRIVE CAC & ALMACEN: '+dr.rows.length.toLocaleString('es-CO')+' filas de la hoja “'+dr.hoja+'” ('+f.name+')')+ultHtml(ultDesp('drive',dr)).replace('<br>',' · '));
+  }catch(e){err=true;res.push(esc(f.name+': '+(e.message||String(e))))}
  }
  i.value='';await rCarga();
- const m=$('#c-guias .msg');m.className='msg '+(err?'err':'ok');m.innerHTML=(err?'':'Listo. ')+res.map(esc).join('<br>');
+ const m=$('#c-guias .msg');m.className='msg '+(err?'err':'ok');m.innerHTML=(err?'':'Listo. ')+res.join('<br>');
 }
 /* Informe de negocios: se guardan solo las columnas que usa Despachos (por nombre de encabezado; si no está, por la letra) */
 const NEG_COLS=[['guia','Codigo remision','A'],['doc','Documento','D'],['tdest','Term destino','F'],['dest','Destino','H'],['rec','Fecha recogida','J'],['desp','Fecha despacho','L'],['ent','Fecha entrega','M'],
