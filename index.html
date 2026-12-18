@@ -848,6 +848,16 @@ const ultDesp=(id,r)=>{if(!r||!r.rows)return'';const hoy=hoyLoc();let m='';
 const habEntre=(a,b)=>{let n=0;const d=new Date(a+'T12:00:00'),f=new Date(b+'T12:00:00');while(d<f){d.setDate(d.getDate()+1);const w=d.getDay();if(w&&w<6)n++}return n};
 const ultHtml=k=>{if(!k)return'';const n=habEntre(k,hoyLoc());
  return'<br>Último despacho: <b>'+fd(k)+'</b>'+(n>3?' <span class="viejo">Ojo: es de hace '+n+' días hábiles. ¿Es el archivo más reciente?</span>':'')};
+/* Búsqueda de varios datos a la vez (pedidos, garantías, OP…): separados por coma, punto y coma, salto de línea o
+   espacio (si todos llevan números). Una sola frase sin separadores sigue buscando como antes (ej. un nombre). */
+const qMulti=v=>{const s=String(v==null?'':v).toLowerCase().trim();if(!s)return null;
+ let P=s.split(/[\r\n,;\t]+/).map(x=>x.trim()).filter(Boolean);
+ P=[...new Set(P.flatMap(p=>{const w=p.split(/\s+/);return w.length>1&&w.every(t=>/\d/.test(t))?w:[p]}))];
+ return P.length?t=>P.some(p=>t.includes(p)):null};
+/* Al pegar una columna de Excel en una barra de búsqueda de una línea, los saltos de línea se vuelven comas */
+const pegaMulti=i=>{if(!i||i.dataset.pm)return;i.dataset.pm=1;i.addEventListener('paste',e=>{const t=((e.clipboardData||window.clipboardData).getData('text')||'').trim();
+ if(!/[\r\n\t]/.test(t))return;e.preventDefault();const v=t.split(/[\r\n\t]+/).map(x=>x.trim()).filter(Boolean).join(', ');
+ const a=i.selectionStart??i.value.length,b=i.selectionEnd??i.value.length;i.value=i.value.slice(0,a)+v+i.value.slice(b);i.dispatchEvent(new Event('input',{bubbles:true}))})};
 async function rCarga(){
  let h='<p class="lead">Elige el archivo de cada base tal como sale del sistema. Cada carga reemplaza la anterior. '+(needAuth()?'Lo que cargues se comparte con todo el equipo.':'Los datos quedan guardados en este navegador.')+'</p><div class="grid">';
  for(const b of BASES){
@@ -1499,15 +1509,15 @@ async function rFaltantes(){
   +'El valor sale de Pending, cruzando por OP, y se cuenta una sola vez por OP aunque le falten varios componentes (en la grilla, las filas repetidas dicen “misma OP”). Todo lo que trae el archivo de Faltantes se muestra, aunque en Pending la OP esté en otro estado agrupado (por ejemplo, Cartera): esas filas se distinguen en la columna Estados agrupados y en el filtro del mismo nombre, y el cuadre las descuenta para comparar con Análisis Pending. En los faltantes ETTES, la fecha de llegada de la hoja ETTES se copia también en Responsable y Observaciones (“'+SIN_FECHA+'” si no tiene).'+(c.ettes?'':' Este archivo se cargó sin la hoja ETTES: '+pideCarga('vuelve a cargarlo en la pestaña Carga.','pídele al administrador que lo vuelva a cargar.'))+(pe?'':' '+pideCarga('Carga Pending','Pídele al administrador que cargue Pending')+' para ver ejecutivo, zona, días, marca, familias y valor.')+'</p></details>'+slHtml
   +(AC.length?'<p class="est">Incluye '+AC.length+(AC.length===1?' fila':' filas')+' de la hoja '+esc(c.acc.hoja)+' (pedido en la columna F, cruzado con Pending).</p>':'')
   +(iAr<0?'<p class="est">El Área (columna Q de la hoja Base) aparece cuando '+pideCarga('vuelvas a cargar el archivo de Faltantes en la pestaña Carga.','el administrador vuelva a cargar el archivo de Faltantes.')+'</p>':'')
-  +'<div class="filtros"><input id="f-q" type="search" placeholder="Buscar pedido, OP, COD, Cod. Color, código de distribuidor, nombre, ejecutivo o artículo" aria-label="Buscar">'+qfBtn('f')+segBtn+'<button type="button" class="btn ex" id="f-x">Exportar a Excel</button></div><div class="fbar" id="f-b"></div><div id="f-rep"></div><div id="f-t"></div>';
+  +'<div class="filtros"><input id="f-q" type="search" placeholder="Buscar uno o varios pedidos, OP, COD, Cod. Color, código de distribuidor, nombre, ejecutivo o artículo (separa con coma o pega una columna)" aria-label="Buscar">'+qfBtn('f')+segBtn+'<button type="button" class="btn ex" id="f-x">Exportar a Excel</button></div><div class="fbar" id="f-b"></div><div id="f-rep"></div><div id="f-t"></div>';
  const defs=[{n:'Marca',f:x=>x.mar},{n:'Familia Financiera',f:x=>x.fam},{n:'Ejecutivo',f:x=>x.ag},{n:'Estados agrupados',f:x=>x.ea},{n:'SubEstado',f:x=>x.sub},
   {n:'Tipo de cortina',f:x=>x.df},{n:'Comercial-Zona',f:x=>x.ge},{n:'Distribuidor',f:x=>x.dist},
   {n:'Artículo',f:x=>x.art},{n:'Tamaño',f:x=>x.tam},{n:'Días',f:x=>x.dias,num:true,asc:true},defMat(),{n:'Estado',f:x=>x.est},{n:'Área',f:x=>x.area},{n:'Responsable',f:x=>x.resp},
   ...(AC.length?[{n:'Origen',f:x=>x.ori}]:[])];
  let pasa=()=>true,ult=[];
  const pintar=()=>{
-  const q=$('#f-q').value.toLowerCase();
-  const R00=L.filter(x=>pasa(x)&&(!q||(x.pedido+' '+x.dist+' '+x.art+' '+x.op+' '+x.cod+' '+x.cc+' '+x.cl+' '+x.tam+' '+x.ag).toLowerCase().includes(q)));
+  const qq=qMulti($('#f-q').value);
+  const R00=L.filter(x=>pasa(x)&&(!qq||qq((x.pedido+' '+x.dist+' '+x.art+' '+x.op+' '+x.cod+' '+x.cc+' '+x.cl+' '+x.tam+' '+x.ag).toLowerCase())));
   const R=filtroRapido(R00);
   const TV=unaVez(R);ult=R;
   $('#f-np').textContent=new Set(R.map(x=>x.pedido)).size.toLocaleString('es-CO');
@@ -1655,7 +1665,7 @@ async function rFaltantes(){
   pintar();
  }
  pasa=filtros($('#f-b'),defs,L,pintar,'f');
- $('#f-q').value=FQ.f||'';$('#f-q').oninput=()=>{FQ.f=$('#f-q').value;pintar()};pintar();
+ pegaMulti($('#f-q'));$('#f-q').value=FQ.f||'';$('#f-q').oninput=()=>{FQ.f=$('#f-q').value;pintar()};pintar();
  cargarHG().then(c=>{if(c&&document.body.contains($('#f-t')))pintar()});
  $('#f-x').onclick=()=>exportar('Faltantes',[{n:'Faltantes',cab:['Pedido','Ítem','OP','Artículo','COD','Cod. Color','Tamaño','Cod. Distribuidor','Distribuidor','Ejecutivo','Fecha ayer','Fecha de llegada','Área','Estado','Marca','Familia Financiera','Estado agrupado','SubEstado','Comercial-Zona','Días','Tipo de cortina','Análisis de material','Responsable','Observaciones','Origen','Consumo','Valor (una vez por OP)','Valor de la OP'],
   rows:ult.map(x=>[x.pedido,x.item,x.op,x.art,x.cc,x.cl,x.tam,x.cod,x.dist,x.ag,x.fat,x.flt,x.area,x.est,x.mar,x.fam,x.ea,x.sub,x.ge,x.dias,x.df,x.mat,x.resp,x.obs,x.ori,x.con,x.uno?x.val:0,x.val])},{n:'Consumo por COD y tamaño',cab:['COD','Cod. Color','Componente','Tamaño','Faltantes','Consumo'],rows:porCod(ult).flatMap(a=>a.t.map(t=>[a.cc,a.cl,a.comp,t.tam,t.n,Math.round(t.con*100)/100]))},...(SL.length?[{n:'Salieron por artículo',cab:['Artículo','Faltantes','Pedidos','Consumo','Valor','Sin valor'],rows:[...SA.map(g=>[g.art,g.n,g.np,Math.round(g.con*100)/100,g.val,g.sv]),['Total que salió',SL.length,SLP,Math.round(SLK*100)/100,SLV,SLS]]},{n:'Salieron detalle',cab:['Pedido','Ítem','OP','Artículo','Distribuidor','Consumo','Valor'],rows:SL.map(x=>[x.pedido,x.item,x.op,x.art,x.dist,x.con,x.uno?x.val:0])}]:[]),...(OUT.length?[{n:'Excluidos (otro estado)',cab:['Pedido','Ítem','OP','Artículo','COD','Cod. Color','Tamaño','Distribuidor','Estado agrupado en Pending','Consumo','Valor de la OP'],rows:OUT.map(x=>[x.pedido,x.item,x.op,x.art,x.cc,x.cl,x.tam,x.dist,pea.get(x.op),x.con,x.val])}]:[]),hojaFiltros(pasa,$('#f-q').value)]);
@@ -1710,7 +1720,7 @@ async function rPending(){
  el.innerHTML='<div class="chips"><span><b id="n-p"></b>pedidos</span><span><b id="n-i"></b>ítems</span><span><b id="n-v"></b>venta</span></div>'
   +'<details class="nota"><summary>ⓘ Cómo se calcula</summary><p class="est">Una fila por pedido, ordenada por venta total de mayor a menor. Los ítems de cada pedido van en la segunda línea (⊞). Fuente: '+esc(d.archivo)+'.'
   +(falt.length?' Faltan por cargar: '+falt.join(', ')+'; sus columnas se verán con el valor por defecto.':'')+'</p></details>'
-  +'<div class="filtros"><input id="p-q" type="search" placeholder="Buscar pedido, OP, orden de compra, código de distribuidor, nombre o producto" aria-label="Buscar">'+qfBtn('p')+segBtn+'<button type="button" class="btn ex" id="p-x">Exportar a Excel</button></div><div class="fbar" id="p-b"></div>'
+  +'<div class="filtros"><input id="p-q" type="search" placeholder="Buscar uno o varios pedidos, OP, orden de compra, código de distribuidor, nombre o producto (separa con coma o pega una columna)" aria-label="Buscar">'+qfBtn('p')+segBtn+'<button type="button" class="btn ex" id="p-x">Exportar a Excel</button></div><div class="fbar" id="p-b"></div>'
   +'<p class="est" id="p-n"></p><div id="p-t"></div>';
  const defs=[...defsComunes(),{n:'Días P.',f:x=>x.di,num:true},{n:'Canal',f:x=>x.can}];
  const C=[['Pedido',x=>x.ped],['Ítem',x=>x.it],['OP',x=>x.op],['Marca',x=>x.mar],['Cod. DA',x=>x.cod],['Distribuidor',x=>x.cli],['Producto',x=>x.pr],['Ord. Compra',x=>x.oc],['Venta',x=>x.ve],
@@ -1720,8 +1730,8 @@ async function rPending(){
  const cexp=ped=>{if(com[ped])return com[ped].t;return L.filter(y=>y.ped===ped&&com[y.key]&&com[y.key].t).map(y=>y.it+': '+com[y.key].t).join(' | ')};
  let pasa=()=>true,ult=[];
  const pintar=()=>{
-  const q=$('#p-q').value.toLowerCase();
-  const R=L.filter(x=>pasa(x)&&(!q||(x.ped+' '+x.cli+' '+x.pr+' '+x.op+' '+x.cod+' '+x.oc).toLowerCase().includes(q)));
+  const qq=qMulti($('#p-q').value);
+  const R=L.filter(x=>pasa(x)&&(!qq||qq((x.ped+' '+x.cli+' '+x.pr+' '+x.op+' '+x.cod+' '+x.oc).toLowerCase())));
   const GP=new Map();for(const x of R){let a=GP.get(x.ped);if(!a){a=[];GP.set(x.ped,a)}a.push(x)}
   const GR=[...GP.values()].map(a=>a.sort((u,w)=>num(u.it)-num(w.it)));
   const tv=a=>a.reduce((t,y)=>t+y.ve,0);GR.sort((u,w)=>tv(w)-tv(u));
@@ -1751,7 +1761,7 @@ async function rPending(){
   });
  };
  pasa=filtros($('#p-b'),defs,L,pintar,'p');
- $('#p-q').value=FQ.p||'';$('#p-q').oninput=()=>{FQ.p=$('#p-q').value;pintar()};pintar();
+ pegaMulti($('#p-q'));$('#p-q').value=FQ.p||'';$('#p-q').oninput=()=>{FQ.p=$('#p-q').value;pintar()};pintar();
  $('#p-x').onclick=()=>exportar('Pending',[{n:'Pending',cab:[...C.map(c=>c[0]),'Comentario'],rows:ult.map(x=>[...C.map(c=>c[1](x)),cexp(x.ped)])},hojaFiltros(pasa,$('#p-q').value)]);
 }
 
@@ -1765,12 +1775,12 @@ async function rAna(){
  const cols=[...new Set(L.map(x=>x.ea))].sort((a,b)=>{const i=ORDEST.indexOf(a),j=ORDEST.indexOf(b);return(i<0?99:i)-(j<0?99:j)||a.localeCompare(b,'es')});
  el.innerHTML='<h2 class="tt">Análisis Pending detallado</h2><div class="chips"><span><b id="a-np"></b>pedidos</span><span><b id="a-ni"></b>ítems</span><span><b id="a-nv"></b>venta</span></div><details class="nota"><summary>ⓘ Cómo se calcula</summary><p class="est">Suma de venta por pedido y distribuidor, separada por estado agrupado y ordenada por el total. Haz clic en ⊞ para ver los ítems del pedido. Fuente: '+esc(d.archivo)+'.'
   +(falt.length?' Faltan por cargar: '+falt.join(', ')+'.':'')+'</p></details>'
-  +'<div class="filtros"><input id="a-q" type="search" placeholder="Buscar pedido, OP, orden de compra, código de distribuidor o nombre" aria-label="Buscar">'+qfBtn('a')+'<button type="button" class="btn ex" id="a-x">Exportar a Excel</button></div><div class="fbar" id="a-b"></div><div id="a-t"></div>';
+  +'<div class="filtros"><input id="a-q" type="search" placeholder="Buscar uno o varios pedidos, OP, orden de compra, código de distribuidor o nombre (separa con coma o pega una columna)" aria-label="Buscar">'+qfBtn('a')+'<button type="button" class="btn ex" id="a-x">Exportar a Excel</button></div><div class="fbar" id="a-b"></div><div id="a-t"></div>';
  const defs=defsComunes();
  let pasa=()=>true,ult={P:[],R:[]};
  const pintar=()=>{
-  const q=$('#a-q').value.toLowerCase();
-  const hit=q?new Set(L.filter(x=>(x.ped+' '+x.cli+' '+x.op+' '+x.cod+' '+x.oc).toLowerCase().includes(q)).map(x=>x.ped)):null;
+  const qq=qMulti($('#a-q').value);
+  const hit=qq?new Set(L.filter(x=>qq((x.ped+' '+x.cli+' '+x.op+' '+x.cod+' '+x.oc).toLowerCase())).map(x=>x.ped)):null;
   const R=L.filter(x=>pasa(x)&&(!hit||hit.has(x.ped)));
   const G=new Map();
   for(const x of R){let g=G.get(x.ped);if(!g){g={ped:x.ped,cli:x.cli,tot:0,por:{},its:[]};G.set(x.ped,g)}g.tot+=x.ve;g.por[x.ea]=(g.por[x.ea]||0)+x.ve;g.its.push(x)}
@@ -1794,7 +1804,7 @@ async function rAna(){
   });
  };
  pasa=filtros($('#a-b'),defs,L,pintar,'a');
- $('#a-q').value=FQ.a||'';$('#a-q').oninput=()=>{FQ.a=$('#a-q').value;pintar()};pintar();
+ pegaMulti($('#a-q'));$('#a-q').value=FQ.a||'';$('#a-q').oninput=()=>{FQ.a=$('#a-q').value;pintar()};pintar();
  $('#a-x').onclick=()=>exportar('Analisis_Pending',[
   {n:'Resumen',money:1,cab:['Pedido','Distribuidor',...cols,'Total general'],rows:ult.P.map(g=>[g.ped,g.cli,...cols.map(c=>g.por[c]||0),g.tot])},
   {n:'Detalle',cab:['Pedido','Distribuidor','Ítem','OP','Producto','Estado agrupado','Subestado','Venta'],rows:ult.P.flatMap(g=>g.its.map(x=>[g.ped,g.cli,x.it,x.op,x.pr,x.ea,x.sub||'',x.ve]))},
@@ -1980,15 +1990,15 @@ async function rMix(){
  el.innerHTML='<h2 class="tt">Análisis MIX</h2><div class="chips"><span><b id="m-np"></b>pedidos</span><span><b id="m-ni"></b>ítems</span><span><b id="m-nq"></b>unidades</span><span><b id="m-nm"></b>M2</span><span><b id="m-nv"></b>venta</span></div>'
   +'<details class="nota"><summary>ⓘ Cómo se calcula</summary><p class="est">Suma de M2 (columna M2), venta (Venta) y unidades (Qtd.) de Pending. El tipo de cortina es la columna DFamiliaFinanciera. El % de M2 es el M2 de cada fila sobre el M2 total con los filtros aplicados. La primera vez que se abre, el filtro Estados agrupados viene con Producción y No facturados, como el MIX en producción del Excel; puedes cambiarlo como cualquier filtro. Fuente: '+esc(d.archivo)+'.'
   +(falt.length?' Faltan por cargar: '+falt.join(', ')+'.':'')+'</p></details>'
-  +'<div class="filtros"><input id="m-q" type="search" placeholder="Buscar pedido, OP, orden de compra, código de distribuidor o nombre" aria-label="Buscar">'+qfBtn('m')+'<button type="button" class="btn ex" id="m-x">Exportar a Excel</button></div><div class="fbar" id="m-b"></div>'
+  +'<div class="filtros"><input id="m-q" type="search" placeholder="Buscar uno o varios pedidos, OP, orden de compra, código de distribuidor o nombre (separa con coma o pega una columna)" aria-label="Buscar">'+qfBtn('m')+'<button type="button" class="btn ex" id="m-x">Exportar a Excel</button></div><div class="fbar" id="m-b"></div>'
   +'<div class="sh"><h3 class="st">Por tipo de cortina</h3></div><div id="m-t1"></div><div class="sh"><h3 class="st">Por distribuidor y pedido</h3><div class="bgr"><button type="button" class="btn ex" id="m-pl">⊟ Plegar todo</button><button type="button" class="btn ex" id="m-de">⊞ Desplegar todo</button><button type="button" class="btn ex" id="m-x2">Exportar a Excel</button></div></div><div id="m-t2"></div>';
  const defs=defsComunes();
  let pasa=()=>true,ult={F:[],G:[],T:{}};
  const e0=v=>Math.round(v).toLocaleString('es-CO'),pc=(v,t)=>t?(v/t*100).toLocaleString('es-CO',{minimumFractionDigits:2,maximumFractionDigits:2})+'%':'';
  const suma=(A,k)=>{const m=new Map();for(const x of A){const kk=k(x);let g=m.get(kk);if(!g){g={k:kk,m2:0,ve:0,qt:0,n:0};m.set(kk,g)}g.m2+=x.m2;g.ve+=x.ve;g.qt+=x.qt;g.n++}return[...m.values()].sort((a,b)=>b.ve-a.ve||String(a.k).localeCompare(String(b.k),'es'))};
  const pintar=()=>{
-  const q=$('#m-q').value.toLowerCase();
-  const hit=q?new Set(L.filter(x=>(x.ped+' '+x.cli+' '+x.op+' '+x.cod+' '+x.oc).toLowerCase().includes(q)).map(x=>x.ped)):null;
+  const qq=qMulti($('#m-q').value);
+  const hit=qq?new Set(L.filter(x=>qq((x.ped+' '+x.cli+' '+x.op+' '+x.cod+' '+x.oc).toLowerCase())).map(x=>x.ped)):null;
   const R=L.filter(x=>pasa(x)&&(!hit||hit.has(x.ped)));
   const T={m2:0,ve:0,qt:0};R.forEach(x=>{T.m2+=x.m2;T.ve+=x.ve;T.qt+=x.qt});
   const nP=new Set(R.map(x=>x.ped)).size;
@@ -2016,7 +2026,7 @@ async function rMix(){
   });
  };
  pasa=filtros($('#m-b'),defs,L,pintar,'m');
- $('#m-q').value=FQ.m||'';$('#m-q').oninput=()=>{FQ.m=$('#m-q').value;pintar()};pintar();
+ pegaMulti($('#m-q'));$('#m-q').value=FQ.m||'';$('#m-q').oninput=()=>{FQ.m=$('#m-q').value;pintar()};pintar();
  const plegar=o=>{const T2=$('#m-t2');T2.querySelectorAll('.tg').forEach(b=>{b.setAttribute('aria-expanded',!o);b.textContent=o?'⊞':'⊟';b.setAttribute('aria-label',(o?'Ver':'Ocultar')+' pedidos');T2.querySelectorAll('.d'+b.dataset.i).forEach(r=>r.hidden=o)})};
  $('#m-pl').onclick=()=>plegar(true);$('#m-de').onclick=()=>plegar(false);
  const r2=v=>Math.round(v*100)/100,r4=v=>Math.round(v*10000)/10000;
@@ -2033,7 +2043,7 @@ async function rGar(){
   +'<div class="segk" id="g-sk" role="group" aria-label="Seguimiento"></div><p class="msg" id="g-sm" hidden></p>'
   +'<details class="nota"><summary>ⓘ Cómo se calcula</summary><p class="est">Una fila por garantía y pedido. Ordenada de más a menos días en estado. Días en estado: días hábiles (sin sábados, domingos ni festivos de Colombia) desde el último cambio de estado hasta el día de carga de la base ('+fd(new Date(g.cargado).toLocaleDateString('en-CA'))+'). En naranja: Transferida con 2 o más días hábiles, Enviar accesorios con 4 o más, En planta y Atender en obra con 5 o más, y Respuesta Cliente con más de 30. Nro de ítems reclamados: cuántos ítems del pedido se reclaman en la garantía. Haz clic en ⊞ para verlos con su ítem del pedido (columna itemPed). Seguimiento: marca la casilla cuando gestiones el caso y elige la fecha de seguimiento (se propone el siguiente día hábil); ese día la fila titila hasta que la vuelvas a gestionar o cambie de estado. Plazos en días hábiles desde el cambio de estado: Transferida, Confirmar con el cliente, Reclamación no aceptada y Entrega a Despacho sin guía 2; Aprobada 3; Enviar accesorios 4; En planta y Atender en obra 5; Respuesta Cliente 30. Rezago inicial: lo que ya estaba vencido el '+fd(SEG_INI)+'; no cuenta en las vencidas del día y sale al gestionarlo o al cambiar de estado. Fuente: '+esc(g.archivo)+'.'
   +(faltan.length?' Faltan por cargar: '+faltan.join(', ')+'.':'')+'</p></details>'+(aviso.length?'<p class="msg err">'+aviso.map(esc).join('<br>')+'</p>':'')
-  +'<div class="filtros"><input id="g-q" type="search" placeholder="Buscar garantía, pedido, distribuidor, cliente final, factura o producto" aria-label="Buscar">'+qfBtn('g')+'<button type="button" class="btn ex" id="g-x">Exportar a Excel</button></div><div class="fbar" id="g-b"></div>'
+  +'<div class="filtros"><input id="g-q" type="search" placeholder="Buscar una o varias garantías, pedidos, distribuidor, cliente final, factura o producto (separa con coma o pega una columna)" aria-label="Buscar">'+qfBtn('g')+'<button type="button" class="btn ex" id="g-x">Exportar a Excel</button></div><div class="fbar" id="g-b"></div>'
   +'<div class="adv" id="g-adv" role="group" aria-label="Filtro avanzado"><b>Filtro avanzado</b>'
   +'<label>Color <select id="g-col"><option value="">Todos</option><option value="n">Naranja (fuera de tiempo)</option><option value="s">Sin color (en tiempo)</option></select></label>'
   +'<label>Días en estado <select id="g-op"><option value="">Cualquiera</option><option value="gt">Mayor que (&gt;)</option><option value="ge">Mayor o igual (&ge;)</option><option value="lt">Menor que (&lt;)</option><option value="le">Menor o igual (&le;)</option><option value="eq">Igual a (=)</option><option value="bt">Entre</option></select></label>'
@@ -2059,9 +2069,9 @@ async function rGar(){
  const txtAv=()=>{const r=[];if(AV.sg)r.push(['Seguimiento',AV.sg]);if(AV.col)r.push(['Color',AV.col==='n'?'Naranja (fuera de tiempo)':'Sin color (en tiempo)']);
   if(AV.op&&AV.n1!==''&&(AV.op!=='bt'||AV.n2!==''))r.push(['Días en estado',AV.op==='bt'?'entre '+AV.n1+' y '+AV.n2:OPS[AV.op][0]+' '+AV.n1]);return r};
  const pintar=()=>{
-  const q=$('#g-q').value.toLowerCase();
+  const qq=qMulti($('#g-q').value);
   $('#g-adv').classList.toggle('on',txtAv().length>0);
-  const hit=q?new Set(I.filter(y=>(y.id+' '+y.ped+' '+y.dist+' '+y.cf+' '+y.fac+' '+y.gu+' '+y.pr).toLowerCase().includes(q)).map(y=>y.id)):null;
+  const hit=qq?new Set(I.filter(y=>qq((y.id+' '+y.ped+' '+y.dist+' '+y.cf+' '+y.fac+' '+y.gu+' '+y.pr).toLowerCase())).map(y=>y.id)):null;
   hoy=hoyK();
   const B=I.filter(y=>pasa(y)&&pasaAv(y)&&(!hit||hit.has(y.id)));
   const SG=new Map();B.forEach(y=>{if(verSegG(y)){const k=kSegG(y.id,y.est);if(!SG.has(k))SG.set(k,segGar(y,hoy))}});
@@ -2133,7 +2143,7 @@ async function rGar(){
   s.disabled=true;if(await guardaSg(x,'Gestionada',v))EDG.delete(k);pintar();
  });
  pasa=filtros($('#g-b'),defs,I,pintar,'g');
- $('#g-q').value=FQ.g||'';$('#g-q').oninput=()=>{FQ.g=$('#g-q').value;pintar()};
+ pegaMulti($('#g-q'));$('#g-q').value=FQ.g||'';$('#g-q').oninput=()=>{FQ.g=$('#g-q').value;pintar()};
  const sync=()=>{const bt=AV.op==='bt';$('#g-n2').hidden=!bt;$('#g-y').hidden=!bt;$('#g-n1').disabled=!AV.op;$('#g-n1').placeholder=bt?'desde':'días'};
  $('#g-col').value=AV.col;$('#g-op').value=AV.op;$('#g-n1').value=AV.n1;$('#g-n2').value=AV.n2;sync();
  $('#g-col').onchange=()=>{AV.col=$('#g-col').value;pintar()};
