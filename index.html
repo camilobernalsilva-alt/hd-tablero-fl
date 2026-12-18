@@ -436,6 +436,7 @@ table.pv.gar td.sge{overflow:visible;white-space:nowrap;padding-top:3px;padding-
 .sgt{display:inline-block;padding:1px 7px;font-size:12px;font-weight:700;white-space:nowrap;line-height:1.4}
 .sgt.vc{background:#F7E1E4;color:var(--rd)}.sgt.vh{background:#fff;color:var(--ac);border:1px solid var(--or);padding:0 6px}
 .sgt.ep{color:var(--mut);font-weight:400}.sgt.rz{background:var(--sf2);color:#3E474D}
+.co.pyp{margin:2px 0 6px}.co.pyp .sgt{font-size:11px;letter-spacing:.05em;text-transform:uppercase;border:1px solid #5B6770}
 .sgt.sh{background:var(--or);color:var(--ink)}.sgt.gs{background:#E3F1E8;color:var(--ok)}.sgt.sc{color:#8A949B;font-weight:400}
 @keyframes segtit{0%,100%{background:transparent}50%{background:#FFD9A8}}
 table.pv.gar tr.segb td{animation:segtit 1.2s ease-in-out infinite}
@@ -1734,9 +1735,11 @@ async function rPending(){
   const fm=v=>Math.round(v).toLocaleString('es-CO'),uni=(a,f)=>[...new Set(a.map(f).filter(v=>v!==''&&v!=null))];
   $('#p-t').innerHTML='<div class="tw"><table class="pnd"><thead><tr><th>Pedido</th><th>Cod. DA</th><th>Distribuidor</th><th>Ejecutivo</th><th>Ord. Compra</th><th>Ítems</th><th>Venta</th><th>Días</th><th>Comentario</th></tr></thead><tbody>'
    +V.map(a=>{const x=a[0],oc=uni(a,y=>y.oc),co=uni(a,y=>y.corr);
-    const sr='<tr class="seg det"'+(SEGA?'':' hidden')+'><td class="sg pd" colspan="9">'+(co.length?'<div class="co"><i>Correlación</i> '+esc(co.join(', '))+'</div>':'')
+    /* Proyectos: misma regla que Faltantes (familias de Proyectos de Seguimiento contra DCanalFinanciera de Pending) */
+    const pyI=a.filter(y=>SEG.fam.includes(String(y.cf))),pyT=pyI.length?'<div class="co pyp"><span class="sgt rz">Proyectos</span>'+(pyI.length<a.length?' ítem'+(pyI.length>1?'s ':' ')+esc(pyI.map(y=>y.it).join(', '))+' de '+a.length:'')+'</div>':'';
+    const sr='<tr class="seg det"'+(SEGA?'':' hidden')+'><td class="sg pd" colspan="9">'+pyT+(co.length?'<div class="co"><i>Correlación</i> '+esc(co.join(', '))+'</div>':'')
      +'<table class="pnd2"><thead><tr><th>Ítem</th><th>OP</th><th>Producto</th><th>COD ARTICULO</th><th>'+esc(d.cab[23]||'X')+'</th><th>Estado agrupado</th><th>Venta</th></tr></thead><tbody>'
-     +a.map(y=>'<tr><td class="n">'+esc(y.it)+'</td><td>'+esc(y.op)+'</td><td>'+esc(y.pr)+'</td><td>'+esc(vf(y.cw))+'</td><td>'+esc(vf(y.cx))+'</td><td>'+esc(y.ea)+'</td><td class="n">'+fm(y.ve)+'</td></tr>').join('')
+     +a.map(y=>'<tr><td class="n">'+esc(y.it)+'</td><td>'+esc(y.op)+'</td><td>'+esc(y.pr)+(pyI.length&&pyI.length<a.length&&pyI.includes(y)?' <span class="sgt rz">Proyectos</span>':'')+'</td><td>'+esc(vf(y.cw))+'</td><td>'+esc(vf(y.cx))+'</td><td>'+esc(y.ea)+'</td><td class="n">'+fm(y.ve)+'</td></tr>').join('')
      +'</tbody></table></td></tr>';
     return'<tr><td>'+segTg(sr)+esc(x.ped)+'</td><td>'+esc(x.cod)+'</td><td class="dd" title="'+esc(x.cli)+'">'+esc(x.cli)+'</td><td class="dd ag" title="'+esc(x.ag||'')+'">'+esc(x.ag||'')+'</td><td class="dd" title="'+esc(oc.join(', '))+'">'+esc(oc.join(', '))+(oc.length>1?'':'')+'</td>'
      +'<td class="n">'+a.length+'</td><td class="n">'+fm(a.reduce((t,y)=>t+y.ve,0))+'</td><td class="n">'+fm(Math.max(...a.map(y=>y.di)))+'</td><td><input class="cm" data-k="'+esc(x.ped)+'" value="'+esc(cped(a))+'" aria-label="Comentario del pedido '+esc(x.ped)+'" placeholder="Escribir…"></td></tr>'+sr}).join('')
